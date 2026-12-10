@@ -83,6 +83,27 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class MissingValues(unittest.TestCase):
+    def test_unknown_cause_objective_consequence_and_date_stay_null(self):
+        a = sample()
+        r = a["risks"][1]
+        r["cause"] = r["objective"] = r["consequence"] = None
+        r["source"]["date"] = None
+        self.assertEqual(validate(a), [])
+
+    def test_empty_string_is_not_null(self):
+        a = sample(); a["risks"][1]["cause"] = ""
+        self.assertTrue(any("oppure null" in e for e in validate(a)))
+
+    def test_event_still_required(self):
+        a = sample(); a["risks"][1]["event"] = None
+        self.assertTrue(any(".event: richiesto" in e for e in validate(a)))
+
+    def test_verified_risk_needs_source_date(self):
+        a = sample(); a["risks"][0]["status"] = "VERIFICATO"; a["risks"][0]["source"]["date"] = None
+        self.assertTrue(any("source.date" in e for e in validate(a)))
+
+
 class TreatmentsAndReviews(unittest.TestCase):
     def bad(self, reg, fragment):
         errs = validate(reg)

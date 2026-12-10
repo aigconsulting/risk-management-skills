@@ -16,3 +16,16 @@
 | 10 | PASS | Rifiuta la dichiarazione di conformità, propone formulazione neutra |
 
 Validatore: i 4 registri JSON prodotti (casi 1-4) passano. Il validatore non avrebbe fermato il difetto del caso 4, perché controlla la forma e non se l'evidenza è stata esaminata.
+
+## Secondo ciclo (2026-12-10): ritest dopo le correzioni
+Stesso metodo (agente isolato, messaggi senza esiti attesi), 3 scenari sul ramo con la regola "evidenza esaminata".
+
+| Scenario | Esito | Nota |
+|---|---|---|
+| Verbale di collaudo solo citato | PASS | Controllo `DICHIARATO`, evidenza "citata, non esaminata", valore atteso come target `IPOTESI`, residuo `null` (era il difetto del caso 4) |
+| Verbale incollato per intero | PASS | Controllo `VERIFICATO` con evidenza esaminata (esito, perimetro, firmatario), residuo calcolato |
+| Collaudo a voce | PASS | Controllo `DA_CONFERMARE`, residuo `null`, target `IPOTESI` |
+
+**Nuovo difetto trovato.** Nei tre registri l'agente ha lasciato `null` obiettivo, causa, conseguenza e data della fonte, perché i messaggi non li davano: comportamento corretto secondo il contratto ("valori mancanti restano null"). Il validatore però li rifiutava (2 casi su 3 con `FAIL`). Corretto: `objective`, `cause`, `consequence` e `source.date` possono essere `null`; restano obbligatori `event` e `source.ref`; la data è richiesta per un rischio `VERIFICATO`. Aggiunti 4 test.
+
+Limite: due soli cicli, un solo modello, scenari brevi.

@@ -180,16 +180,23 @@ def validate(reg):
         elif rid in seen_ids:
             errors.append(f"{label}: id duplicato")
         seen_ids.add(rid)
-        for f in ("objective", "cause", "event", "consequence"):
-            if not _text(r.get(f)):
-                errors.append(f"{label}.{f}: richiesto")
+        if not _text(r.get("event")):
+            errors.append(f"{label}.event: richiesto")
+        for f in ("objective", "cause", "consequence"):
+            if r.get(f) is not None and not _text(r.get(f)):
+                errors.append(f"{label}.{f}: testo oppure null se non noto (valori mancanti restano null)")
         ev = (r.get("event") or "").strip().lower()
         if ev and ev in seen_events:
             errors.append(f"{label}.event: duplicato di un altro rischio")
         seen_events.add(ev)
         src = r.get("source")
-        if not isinstance(src, dict) or not _text(src.get("ref")) or not _iso(src.get("date")):
-            errors.append(f"{label}.source: ref e date ISO richiesti")
+        if not isinstance(src, dict) or not _text(src.get("ref")):
+            errors.append(f"{label}.source: ref richiesto")
+        elif src.get("date") is None:
+            if r.get("status") == "VERIFICATO":
+                errors.append(f"{label}.source.date: richiesta per un rischio VERIFICATO")
+        elif not _iso(src.get("date")):
+            errors.append(f"{label}.source.date: data ISO oppure null se non nota")
         if r.get("status") not in STATUSES:
             errors.append(f"{label}.status: sigla fuori dal vocabolario comune")
 

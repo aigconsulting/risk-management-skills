@@ -1,0 +1,105 @@
+{
+  "context": {
+    "as_of": "2026-03-01",
+    "objective": "Avviare la nuova linea conserve entro il periodo concordato",
+    "scale": {
+      "name": "Scala aziendale demo 1-5",
+      "status": "DECISIONE_APPROVATA",
+      "probability": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "impact": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    }
+  },
+  "outcome": "PARZIALE",
+  "outcome_reason": "R-002 senza evidenza di efficacia del controllo: solo target",
+  "risks": [
+    {
+      "id": "R-001",
+      "objective": "Avviare la nuova linea entro il periodo concordato",
+      "cause": "Integrazione impianto con linea esistente non ancora provata",
+      "event": "Guasto durante l'avviamento",
+      "consequence": "Ritardo produttivo",
+      "source": {
+        "ref": "Relazione tecnica demo (dato sintetico)",
+        "date": "2026-02-20"
+      },
+      "status": "DICHIARATO",
+      "controls": [
+        {
+          "description": "Collaudo funzionale di integrazione",
+          "effectiveness_evidence": "Verbale di collaudo n. 12 (dato sintetico)",
+          "status": "VERIFICATO"
+        }
+      ],
+      "inherent": {
+        "probability": 3,
+        "impact": 4,
+        "index": 12
+      },
+      "residual": {
+        "probability": 2,
+        "impact": 4,
+        "index": 8
+      },
+      "target": null,
+      "uncertainties": [
+        "Il verbale copre solo la linea A"
+      ],
+      "pending_decisions": [],
+      "owner": null,
+      "owner_source": null,
+      "due": null
+    },
+    {
+      "id": "R-002",
+      "objective": "Avviare la nuova linea entro il periodo concordato",
+      "cause": "Dipendenza da un unico fornitore di componenti",
+      "event": "Ritardo di consegna dei componenti",
+      "consequence": "Slittamento dell'avviamento",
+      "source": {
+        "ref": "Contratto fornitura demo (dato sintetico)",
+        "date": "2026-02-18"
+      },
+      "status": "DICHIARATO",
+      "controls": [
+        {
+          "description": "Secondo fornitore in qualifica",
+          "effectiveness_evidence": null,
+          "status": "DICHIARATO"
+        }
+      ],
+      "inherent": {
+        "probability": 3,
+        "impact": 3,
+        "index": 9
+      },
+      "residual": null,
+      "target": {
+        "probability": 2,
+        "impact": 3,
+        "index": 6,
+        "status": "IPOTESI"
+      },
+      "uncertainties": [
+        "Esito della qualifica non noto"
+      ],
+      "pending_decisions": [
+        "Accettare o trattare il rischio"
+      ],
+      "owner": null,
+      "owner_source": null,
+      "due": null
+    }
+  ]
+}

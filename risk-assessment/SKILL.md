@@ -14,7 +14,7 @@ Obiettivi, perimetro, data di riferimento, fonti, rischi già identificati (regi
 1. **Scala.** Usare la scala approvata dell'organizzazione e riportarne nome e fonte. Se non esiste, proporre la [scala di lavoro](references/rating-scales.md) marcandola `PROPOSTA`: finché non è approvata gli indici restano `null` e l'esito non può essere `COMPLETO`.
 2. **Evento, non problema.** Per ogni rischio verificare che sia un evento incerto con causa e conseguenza. Un problema già manifestato va segnalato a parte, non valutato.
 3. **Inerente.** Valutare probabilità e impatto senza considerare i controlli. Se mancano evidenze, lasciare `null`, non scegliere 1.
-4. **Controlli.** Elencare i controlli e, per ciascuno, l'evidenza di efficacia (verbale, test, registro). Un controllo è `VERIFICATO` solo con evidenza; altrimenti `DICHIARATO` o `DA_CONFERMARE`.
+4. **Controlli.** Elencare i controlli e, per ciascuno, l'evidenza di efficacia (verbale, test, registro). Un controllo è `VERIFICATO` solo se l'evidenza è stata **esaminata** (fornita nella conversazione o nelle fonti); se è soltanto citata dall'utente, il controllo è `DICHIARATO`, l'evidenza va indicata come "citata, non esaminata" e il valore atteso dopo il controllo resta un target `IPOTESI`. Un controllo `DA_CONFERMARE` non sostiene alcun residuo.
 5. **Residuo.** Valutare il residuo solo se esiste almeno un controllo `VERIFICATO` con evidenza di efficacia. Altrimenti il valore atteso dopo mitigazione è un **target**, sempre `IPOTESI`.
 6. **Indice.** Calcolare P×I con `scripts/risk_score.py`; è un indice ordinale convenzionale. Non definire fasce o soglie: le decide l'organizzazione.
 7. **Incertezze e decisioni.** Registrare dubbi, dati mancanti e decisioni pendenti. Proprietari e scadenze restano `null` se non indicati da una fonte.
@@ -31,4 +31,4 @@ Registro strutturato come in [output-template.md](references/output-template.md)
 - Distinguere la metodologia generale dai requisiti specifici dei finanziamenti, che restano nei cataloghi funding.
 
 ## Stato di maturità
-Pilota. Scala di lavoro non approvata; i casi di [test-cases.md](references/test-cases.md) non sono ancora stati eseguiti con un agente.
+Pilota. Scala di lavoro non approvata. I casi di [test-cases.md](references/test-cases.md) sono stati eseguiti una volta con un agente a cui era stata fornita solo la skill ([eval-results.md](references/eval-results.md)); la revisione umana del giudizio resta necessaria.

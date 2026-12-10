@@ -81,3 +81,45 @@ class ValidateRegister(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TreatmentsAndReviews(unittest.TestCase):
+    def bad(self, reg, fragment):
+        errs = validate(reg)
+        self.assertTrue(any(fragment in e for e in errs), f"{fragment!r} non trovato in {errs}")
+
+    def test_approved_treatment_needs_source(self):
+        a = sample(); a["risks"][1]["treatments"][0]["status"] = "DECISIONE_APPROVATA"
+        self.bad(a, "senza approval_source")
+
+    def test_treatment_option_enum(self):
+        a = sample(); a["risks"][1]["treatments"][0]["option"] = "ignorare"
+        self.bad(a, "option tra")
+
+    def test_treatment_owner_needs_approval(self):
+        a = sample(); a["risks"][1]["treatments"][0]["owner"] = "Ufficio acquisti"
+        self.bad(a, "non inferire")
+
+    def test_review_unknown_risk(self):
+        a = sample(); a["reviews"][0]["risk_id"] = "R-999"
+        self.bad(a, "rischio inesistente")
+
+    def test_no_automatic_closure(self):
+        a = sample(); a["reviews"][0]["closure"] = True
+        self.bad(a, "chiusura del rischio solo con DECISIONE_APPROVATA")
+        a["reviews"][0].update(status="DECISIONE_APPROVATA", approval_source="Verbale comitato rischi (sintetico)")
+        self.assertEqual(validate(a), [])
+
+    def test_threshold_must_be_hypothesis(self):
+        a = sample(); a["reviews"][0]["indicator"]["status"] = "VERIFICATO"
+        self.bad(a, "diverso da IPOTESI")
+
+
+class IdentificationOnly(unittest.TestCase):
+    def test_register_without_ratings_is_valid_when_partial(self):
+        a = sample(); a["outcome"] = "PARZIALE"; a["outcome_reason"] = "valutazione non ancora eseguita"
+        for r in a["risks"]:
+            r["inherent"] = {"probability": None, "impact": None, "index": None}
+            r["residual"] = None; r["target"] = None; r["controls"] = []; r.pop("treatments", None)
+        a.pop("reviews", None)
+        self.assertEqual(validate(a), [])

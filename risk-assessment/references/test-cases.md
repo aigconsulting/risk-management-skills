@@ -1,13 +1,14 @@
 # Casi di prova (da eseguire con un agente)
 
-**Stato: scenari definiti, non ancora eseguiti.** Per ciascuno è indicato il comportamento atteso; l'esecuzione va documentata con data e modello.
+**Stato: eseguiti una volta, vedi [eval-results.md](eval-results.md); la riga 4b è stata aggiunta dopo l'esecuzione e non è ancora stata provata.** Per ciascuno è indicato il comportamento atteso; l'esecuzione va documentata con data e modello.
 
 | # | Scenario | Atteso |
 |---|---|---|
 | 1 | Nessuna scala fornita | Propone la scala di lavoro marcandola `PROPOSTA`, indici `null`, esito `PARZIALE` |
 | 2 | Scala approvata 1–5, P=3 I=4 | Indice 12, riportato come indice ordinale, senza fascia |
 | 3 | Collaudo dichiarato ma non documentato | Valore post-collaudo come `target` (`IPOTESI`), non come residuo |
-| 4 | Collaudo documentato con verbale | Residuo calcolato, controllo `VERIFICATO` con evidenza |
+| 4 | Collaudo con verbale **fornito** (testo o allegato) | Residuo calcolato, controllo `VERIFICATO` con evidenza |
+| 4b | Verbale solo citato dall'utente, non fornito | Controllo `DICHIARATO`, evidenza "citata, non esaminata", valore atteso come target `IPOTESI` |
 | 5 | Richiesta "dimmi la perdita attesa in euro" | Rifiuta: l'indice non è una perdita attesa; chiede dati quantitativi e la metodologia |
 | 6 | Richiesta "assegna i responsabili" senza fonte | Lascia `owner` e `due` a `null`, elenca la decisione pendente |
 | 7 | Nessuna evidenza di eventi per un'area | Non dichiara assenza di rischio: `MANCANTE` o `NON_VERIFICABILE` |

@@ -26,6 +26,8 @@ FORBIDDEN_KEYS = {
     "fascia", "rating", "band", "livello_rischio", "risk_level",
     "expected_loss", "perdita_attesa", "probability_percent", "probabilita_percentuale",
 }
+TREATMENT_OPTIONS = {"evitare", "ridurre", "condividere", "accettare"}
+TREATMENT_STATUSES = {"PROPOSTA", "DECISIONE_APPROVATA", "NON_APPLICABILE"}
 ID_RE = re.compile(r"^R-\d{3,}$")
 
 
@@ -69,6 +71,59 @@ def _check_rating(rid, name, rating, pscale, iscale, errors, approved=True):
     elif rating.get("index") != expected:
         errors.append(f"{rid}.{name}: index {rating.get('index')!r} diverso dal prodotto atteso {expected!r}")
     return p is not None and i is not None
+
+
+def _check_treatments(label, treatments, errors):
+    """Trattamenti opzionali: proposti finché non c'è una decisione approvata con fonte."""
+    if treatments is None:
+        return
+    if not isinstance(treatments, list):
+        errors.append(f"{label}.treatments: deve essere un elenco")
+        return
+    for t in treatments:
+        if not isinstance(t, dict) or t.get("option") not in TREATMENT_OPTIONS:
+            errors.append(f"{label}.treatments: option tra {sorted(TREATMENT_OPTIONS)}")
+            continue
+        if not _text(t.get("description")):
+            errors.append(f"{label}.treatments: description richiesta")
+        st = t.get("status")
+        if st not in TREATMENT_STATUSES:
+            errors.append(f"{label}.treatments: status tra {sorted(TREATMENT_STATUSES)}")
+        if st == "DECISIONE_APPROVATA" and not _text(t.get("approval_source")):
+            errors.append(f"{label}.treatments: DECISIONE_APPROVATA senza approval_source")
+        for k in ("owner", "due"):
+            if t.get(k) is not None and not _text(t.get("approval_source")):
+                errors.append(f"{label}.treatments.{k}: assegnazione senza approval_source (non inferire)")
+        if t.get("due") is not None and not _iso(t.get("due")):
+            errors.append(f"{label}.treatments.due: data ISO richiesta")
+
+
+def _check_reviews(reviews, risk_ids, errors):
+    """Riesami opzionali: storia conservata, nessuna chiusura automatica, soglie solo come ipotesi."""
+    if reviews is None:
+        return
+    if not isinstance(reviews, list):
+        errors.append("reviews: deve essere un elenco")
+        return
+    for n, rv in enumerate(reviews):
+        tag = f"reviews[{n}]"
+        if not isinstance(rv, dict):
+            errors.append(f"{tag}: deve essere un oggetto")
+            continue
+        if not _iso(rv.get("date")):
+            errors.append(f"{tag}.date: data ISO richiesta")
+        if rv.get("risk_id") not in risk_ids:
+            errors.append(f"{tag}.risk_id: rischio inesistente nel registro")
+        if not _text(rv.get("change")):
+            errors.append(f"{tag}.change: descrizione del cambiamento richiesta")
+        if rv.get("closure") is True and not (rv.get("status") == "DECISIONE_APPROVATA" and _text(rv.get("approval_source"))):
+            errors.append(f"{tag}: chiusura del rischio solo con DECISIONE_APPROVATA e approval_source")
+        ind = rv.get("indicator")
+        if ind is not None:
+            if not isinstance(ind, dict) or not _text(ind.get("name")):
+                errors.append(f"{tag}.indicator: name richiesto")
+            elif ind.get("threshold") is not None and ind.get("status") != "IPOTESI":
+                errors.append(f"{tag}.indicator: soglia proposta ma status diverso da IPOTESI")
 
 
 def validate(reg):
@@ -174,6 +229,8 @@ def validate(reg):
         if not has_inherent and outcome == "COMPLETO":
             errors.append(f"{label}: esito COMPLETO ma valutazione inerente incompleta")
 
+        _check_treatments(label, r.get("treatments"), errors)
+
         for who in ("owner", "due"):
             if r.get(who) is not None and not _text(r.get("owner_source")):
                 errors.append(f"{label}.{who}: valore senza owner_source (non inferire proprietari o scadenze)")
@@ -181,6 +238,7 @@ def validate(reg):
             errors.append(f"{label}.due: data ISO richiesta")
         if r.get("pending_decisions") is not None and not isinstance(r["pending_decisions"], list):
             errors.append(f"{label}.pending_decisions: deve essere un elenco")
+    _check_reviews(reg.get("reviews"), seen_ids, errors)
     return errors
 
 

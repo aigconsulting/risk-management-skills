@@ -99,7 +99,42 @@
       ],
       "owner": null,
       "owner_source": null,
-      "due": null
+      "due": null,
+      "treatments": [
+        {
+          "option": "ridurre",
+          "description": "Concludere la qualifica del secondo fornitore",
+          "status": "PROPOSTA",
+          "approval_source": null,
+          "owner": null,
+          "due": null,
+          "cost": null
+        },
+        {
+          "option": "accettare",
+          "description": "Accettare il ritardo massimo concordato",
+          "status": "PROPOSTA",
+          "approval_source": null,
+          "owner": null,
+          "due": null,
+          "cost": null
+        }
+      ]
+    }
+  ],
+  "reviews": [
+    {
+      "date": "2026-03-15",
+      "risk_id": "R-001",
+      "change": "Collaudo esteso alla linea B",
+      "evidence": "Verbale di collaudo n. 13 (dato sintetico)",
+      "status": "DICHIARATO",
+      "closure": false,
+      "indicator": {
+        "name": "Giorni di ritardo cumulato sull'avviamento",
+        "threshold": "da definire con il committente",
+        "status": "IPOTESI"
+      }
     }
   ]
 }

@@ -1,11 +1,3 @@
 # Risk Management Skills
 
-Skill per identificare, valutare, mitigare e monitorare i rischi aziendali e di progetto.
-
-## Struttura
-
-Ogni cartella contiene una skill autonoma con un file `SKILL.md` in formato Agent Skills, più eventuali script e asset di supporto.
-
-## Utilizzo
-
-Copiare la cartella della singola skill nella directory dei skill del proprio client, ad esempio `~/.claude/skills/`, `~/.config/opencode/skills/` o `.agents/skills/`.
+Catalogo iniziale: contesto, identificazione, valutazione, trattamento e monitoraggio. Consultare gli SKILL.md e il [contratto comune](references/risk-contract.md). Il motore Python calcola esclusivamente indici ordinali su scale esplicite; test con `python3 -m unittest discover -s tests -v`. Le condizioni dei bandi restano nei cataloghi funding. Nessuna certificazione di conformità. Validazione agentica e integrazione applicativa separate.

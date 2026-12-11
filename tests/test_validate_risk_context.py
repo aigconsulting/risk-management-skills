@@ -1,0 +1,261 @@
+import copy
+import json
+import pathlib
+import subprocess
+import sys
+import unittest
+
+from scripts.validate_risk_context import validate
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+EXAMPLE = ROOT / "risk-context-designer" / "references" / "example-context.json"
+MSG = {"kind": "messaggio_utente", "ref": "messaggio dell'utente del 2026-03-01", "date": "2026-03-01", "examined": False}
+DOC_A = {"kind": "documento", "ref": "Politica di rischio v2 del 2025-11-10", "date": "2025-11-10", "examined": True}
+DOC_B = {"kind": "documento", "ref": "Regolamento interno rischi del 2026-01-15", "date": "2026-01-15", "examined": True}
+DOC_UNEXAMINED = {"kind": "documento", "ref": "Politica di rischio ricevuta ieri", "date": None, "examined": False}
+
+
+def sample():
+    return copy.deepcopy(json.loads(EXAMPLE.read_text(encoding="utf-8")))
+
+
+def complete():
+    d = sample()
+    c = d["context"]
+    c["scale"].update(status="DECISIONE_APPROVATA", note=None,
+                      source={"kind": "messaggio_utente", "ref": "delibera del CdA del 2025-11-10 citata dall'utente", "date": "2025-11-10", "examined": False})
+    c["impact_basis"].update(dimension="tempo", unit="giorni", reference_period=12, reference_period_unit="mese", status="DICHIARATO",
+                             source=copy.deepcopy(MSG))
+    c["acceptance_criteria"] = [{"id": "C-01", "description": "Escalation al comitato oltre la soglia indicata", "threshold_value": 12,
+                                 "threshold_unit": "indice P x I", "status": "DICHIARATO", "source": copy.deepcopy(MSG), "note": None}]
+    d["outcome"] = "COMPLETO"
+    d["outcome_reason"] = None
+    d["pending_decisions"] = []
+    d["questions"] = None
+    return d
+
+
+class ValidateContext(unittest.TestCase):
+    def bad(self, doc, fragment):
+        errs = validate(doc)
+        self.assertTrue(any(fragment in e for e in errs), f"{fragment!r} non trovato in {errs}")
+
+    def test_example_passes_and_cli(self):
+        self.assertEqual(validate(sample()), [])
+        r = subprocess.run([sys.executable, "scripts/validate_risk_context.py", str(EXAMPLE.relative_to(ROOT))],
+                           cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("PASS", r.stdout)
+
+    def test_complete_passes(self):
+        self.assertEqual(validate(complete()), [])
+
+    def test_status_vocabulary(self):
+        a = sample(); a["context"]["objectives"][0]["status"] = "STATO_INESISTENTE"
+        self.bad(a, "stati ammessi")
+        a = sample(); a["context"]["objectives"][0]["status"] = "VERIFICATO"
+        self.bad(a, "VERIFICATO richiede un documento esaminato")
+
+    def test_verified_needs_examined_dated_document(self):
+        a = sample(); o = a["context"]["objectives"][0]
+        o.update(status="VERIFICATO", source=copy.deepcopy(DOC_A))
+        self.assertEqual(validate(a), [])
+        o["source"]["date"] = None
+        self.bad(a, "VERIFICATO richiede")
+        o["source"] = copy.deepcopy(DOC_UNEXAMINED)
+        self.bad(a, "VERIFICATO richiede")
+
+    def test_declared_needs_reference(self):
+        a = sample(); a["context"]["objectives"][0]["source"] = None
+        self.bad(a, "DICHIARATO richiede un riferimento")
+        a = sample(); a["context"]["objectives"][0]["source"]["ref"] = "TBD"
+        self.bad(a, "oggetto con ref")
+
+    def test_message_cannot_be_examined_document(self):
+        a = sample(); a["context"]["objectives"][0]["source"]["examined"] = True
+        self.bad(a, "non è un documento esaminato")
+
+    def test_conflict_needs_two_examined_documents_and_null_datum(self):
+        a = sample(); h = a["context"]["time_horizon"]
+        h.update(start=None, end=None, status="CONFLITTO_FONTI", source=None, conflict_sources=[copy.deepcopy(DOC_A), copy.deepcopy(DOC_B)])
+        a["outcome_reason"] = "Orizzonte in conflitto fra due documenti"
+        self.assertEqual(validate(a), [])
+        h["conflict_sources"] = [copy.deepcopy(DOC_A), copy.deepcopy(DOC_A)]
+        self.bad(a, "almeno due fonti documentali distinte")
+        h["conflict_sources"] = [copy.deepcopy(DOC_A), copy.deepcopy(MSG)]
+        self.bad(a, "almeno due fonti documentali distinte")
+        h["conflict_sources"] = [copy.deepcopy(DOC_A), copy.deepcopy(DOC_B)]; h["start"] = "2026-03"
+        self.bad(a, "il dato deve essere null")
+
+    def test_unknown_is_null_never_placeholder(self):
+        a = sample(); a["context"]["organization"] = None
+        self.assertEqual(validate(a), [])
+        for ph in ("non indicato", "n.d.", "TBD", "da definire", "-"):
+            a = sample(); a["context"]["organization"] = ph
+            self.bad(a, "segnaposto")
+        a = sample(); a["context"]["objectives"][0]["description"] = "N/A"
+        self.bad(a, "non un segnaposto")
+        a = sample(); a["context"]["time_horizon"]["start"] = "da definire"
+        self.bad(a, "mai testo libero")
+
+    def test_short_legitimate_description_is_accepted(self):
+        a = sample(); a["context"]["objectives"][0]["description"] = "Ridurre i tempi"
+        self.assertEqual(validate(a), [])
+        a["context"]["objectives"][0]["description"] = "Obiettivo non indicato nel bando, da definire con la direzione"
+        self.assertEqual(validate(a), [])
+
+    def test_null_datum_requires_missing_status(self):
+        a = sample(); a["context"]["time_horizon"].update(start=None, end=None)
+        self.bad(a, "dato null richiede stato MANCANTE")
+        a["context"]["time_horizon"].update(status="MANCANTE", source=None)
+        self.assertEqual(validate(a), [])
+        a["context"]["time_horizon"]["start"] = "2026-03"
+        self.bad(a, "il dato deve essere null")
+
+    def test_partial_and_inverted_dates(self):
+        a = sample(); a["context"]["time_horizon"].update(start="2026", end="2027-06")
+        self.assertEqual(validate(a), [])
+        a["context"]["time_horizon"].update(start="2028", end="2027-06")
+        self.bad(a, "la fine precede l'inizio")
+        a["context"]["time_horizon"].update(start="2026-13", end="2027")
+        self.bad(a, "time_horizon.start")
+
+    def test_scale_levels_and_proposal(self):
+        a = sample(); a["context"]["scale"]["probability"] = [1, 2, 2]
+        self.bad(a, "interi positivi distinti")
+        a = sample(); a["context"]["scale"]["impact"] = None
+        self.bad(a, "insieme, oppure entrambe null")
+        a = sample()
+        a["context"]["scale"].update(name="Scala di lavoro risk-assessment", status="PROPOSTA", source=None, note=None)
+        self.assertEqual(validate(a), [])
+        a["context"]["scale"]["probability"] = [1, 2, 3]
+        self.bad(a, "la sola scala proponibile")
+        a = sample(); a["context"]["scale"]["status"] = "IPOTESI"
+        self.bad(a, "una scala non è un'ipotesi")
+
+    def test_no_scale_is_missing_with_null_values(self):
+        a = sample()
+        a["context"]["scale"].update(name=None, probability=None, impact=None, status="MANCANTE", source=None, note=None)
+        self.assertEqual(validate(a), [])
+
+    def test_criteria_threshold_rules(self):
+        a = complete()
+        a["context"]["acceptance_criteria"][0]["status"] = "IPOTESI"
+        self.bad(a, "soglia numerica è ammessa solo se")
+        a = complete(); a["context"]["acceptance_criteria"][0]["threshold_unit"] = None
+        self.bad(a, "threshold_unit")
+        a = complete(); a["context"]["acceptance_criteria"][0]["description"] = "Oltre 12 punti si va al comitato"
+        self.bad(a, "threshold_value e threshold_unit")
+        a = complete(); a["context"]["acceptance_criteria"][0]["threshold_value"] = "dodici"
+        self.bad(a, "numero finito")
+        a = sample(); a["context"]["acceptance_criteria"][0].update(threshold_value=5, threshold_unit="indice", status="MANCANTE")
+        self.bad(a, "soglia numerica è ammessa solo se")
+
+    def test_impact_basis_rules(self):
+        a = complete(); a["context"]["impact_basis"]["dimension"] = "reputazione"
+        self.bad(a, "dimension")
+        a = complete(); a["context"]["impact_basis"]["reference_period_unit"] = "decennio"
+        self.bad(a, "reference_period_unit")
+        a = complete(); a["context"]["impact_basis"]["reference_period_unit"] = None
+        self.bad(a, "insieme, oppure entrambi null")
+        a = complete(); a["context"]["impact_basis"]["reference_period"] = 0
+        self.bad(a, "intero positivo")
+
+    def test_no_bands_or_risk_conclusions(self):
+        for key in ("fascia", "rating", "risk_level", "livello_rischio"):
+            a = sample(); a["context"][key] = "alto"
+            self.bad(a, "campo non ammesso")
+        a = sample(); a["context"]["objectives"][0]["description"] = "Mantenere il rischio basso"
+        self.bad(a, "conclusione di merito")
+        a = sample(); a["context"]["constraints"] = [{"id": "V-01", "description": "Conforme a ISO 31000", "status": "DICHIARATO",
+                                                      "source": copy.deepcopy(MSG), "note": None}]
+        self.bad(a, "conclusione di merito")
+        a = sample(); a["outcome_reason"] = "Il perimetro è garantito"
+        self.bad(a, "outcome_reason")
+
+    def test_ids_unique_and_formatted(self):
+        a = sample(); a["context"]["stakeholders"][0]["id"] = "O-01"
+        self.bad(a, "formato P-nn")
+        a = sample(); a["context"]["objectives"].append(copy.deepcopy(a["context"]["objectives"][0]))
+        self.bad(a, "duplicato")
+
+    def test_decider_needs_source(self):
+        a = sample(); a["pending_decisions"][0]["decider"] = "Comitato rischi"
+        self.bad(a, "solo se una fonte lo indica")
+        a["pending_decisions"][0]["decider_source"] = copy.deepcopy(DOC_A)
+        self.assertEqual(validate(a), [])
+
+    def test_outcome_requires_reason_and_vocabulary(self):
+        a = sample(); a["outcome_reason"] = None
+        self.bad(a, "motivo richiesto")
+        a = sample(); a["outcome"] = "PARZIALE_CON_RISERVA"
+        self.bad(a, "esiti ammessi")
+        a = sample(); a["limits"] = []
+        self.bad(a, "limits")
+
+    def test_complete_requires_everything(self):
+        self.assertEqual(validate(complete()), [])
+        a = complete(); a["context"]["scale"]["status"] = "DICHIARATO"
+        self.bad(a, "scala non approvata")
+        a = complete(); a["context"]["scale"]["status"] = "PROPOSTA"; a["context"]["scale"]["source"] = None
+        self.bad(a, "scala non approvata")
+        a = complete(); a["context"]["scale"]["probability"] = None; a["context"]["scale"]["impact"] = None
+        self.bad(a, "scala non approvata")
+        a = complete(); a["context"]["scope"]["included"] = []
+        self.bad(a, "perimetro")
+        a = complete(); a["context"]["scope"]["excluded"] = []
+        self.bad(a, "perimetro escluso")
+        a = complete(); a["context"]["objectives"][0]["status"] = "DA_CONFERMARE"
+        self.bad(a, "DA_CONFERMARE")
+        a = complete(); a["context"]["acceptance_criteria"] = []
+        self.bad(a, "criterio di accettabilità")
+        a = complete(); a["context"]["impact_basis"].update(unit=None)
+        self.bad(a, "dimensione, unità e periodo")
+        a = complete(); a["pending_decisions"] = [{"id": "D-01", "decision": "Approvare i criteri", "decider": None, "decider_source": None, "status": "DA_CONFERMARE"}]
+        self.bad(a, "decisioni pendenti")
+        a = complete(); a["context"]["objectives"][0]["source"] = copy.deepcopy(DOC_UNEXAMINED)
+        self.bad(a, "documenti citati e non esaminati")
+        a = complete(); a["context"]["stakeholders"] = []
+        self.bad(a, "interessato")
+        a = complete(); a["context"]["time_horizon"].update(end=None)
+        self.bad(a, "orizzonte")
+
+    def test_complete_allows_not_applicable_exclusion(self):
+        a = complete()
+        a["context"]["scope"]["excluded"] = [{"id": "X-01", "description": "Nessuna esclusione dichiarata dall'utente",
+                                              "status": "NON_APPLICABILE", "source": None, "note": None}]
+        self.assertEqual(validate(a), [])
+
+    def test_blocked_and_partial_rules(self):
+        a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
+        self.bad(a, "l'esito è PARZIALE")
+        empty = sample()
+        c = empty["context"]
+        c["objectives"] = []; c["scope"] = {"included": [], "excluded": []}; c["stakeholders"] = []
+        empty["outcome"] = "PARZIALE"
+        self.bad(empty, "PARZIALE richiede almeno un elemento essenziale")
+        empty["outcome"] = "BLOCCATO_DA_DATI"; empty["outcome_reason"] = "Nessun obiettivo né perimetro forniti"
+        self.assertEqual(validate(empty), [])
+        empty["outcome"] = "BLOCCATO_DA_FONTI"
+        self.bad(empty, "richiede un dato CONFLITTO_FONTI")
+
+    def test_blocked_da_fonti_only_when_sources_are_the_obstacle(self):
+        a = sample(); c = a["context"]
+        c["objectives"] = [{"id": "O-01", "description": "Avviare la nuova linea", "status": "DICHIARATO",
+                            "source": copy.deepcopy(DOC_UNEXAMINED), "note": None}]
+        c["objectives"][0]["status"] = "NON_VERIFICABILE"
+        c["scope"]["included"] = [{"id": "S-01", "description": "Stabilimento principale", "status": "NON_VERIFICABILE",
+                                   "source": copy.deepcopy(DOC_UNEXAMINED), "note": None}]
+        a["outcome"] = "BLOCCATO_DA_FONTI"; a["outcome_reason"] = "Documento citato ma non fornito"
+        self.assertEqual(validate(a), [])
+        c["scope"]["included"] = []
+        self.bad(a, "precedenza è BLOCCATO_DA_DATI")
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.assertEqual(validate(a), [])
+        c["scope"]["included"] = [{"id": "S-01", "description": "Stabilimento principale", "status": "NON_VERIFICABILE",
+                                   "source": copy.deepcopy(DOC_UNEXAMINED), "note": None}]
+        self.bad(a, "unico ostacolo sono le fonti")
+
+
+if __name__ == "__main__":
+    unittest.main()

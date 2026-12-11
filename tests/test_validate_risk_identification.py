@@ -1,0 +1,206 @@
+import copy
+import json
+import pathlib
+import subprocess
+import sys
+import unittest
+
+from scripts.validate_risk_identification import validate
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+EXAMPLE = ROOT / "risk-identification" / "references" / "example-identification.json"
+MSG = {"kind": "messaggio_utente", "ref": "messaggio dell'utente del 2026-03-01", "date": "2026-03-01", "examined": False}
+DOC_A = {"kind": "documento", "ref": "Verbale di cantiere del 2025-12-05", "date": "2025-12-05", "examined": True}
+DOC_B = {"kind": "documento", "ref": "Relazione tecnica del 2026-02-20", "date": "2026-02-20", "examined": True}
+DOC_UNEXAMINED = {"kind": "documento", "ref": "Relazione del fornitore ricevuta ieri", "date": None, "examined": False}
+
+
+def sample():
+    return copy.deepcopy(json.loads(EXAMPLE.read_text(encoding="utf-8")))
+
+
+def complete():
+    d = sample()
+    for a in d["areas"]:
+        a.update(status="DICHIARATO", source=copy.deepcopy(MSG), note=None)
+    d["areas"][4].update(status="NON_APPLICABILE", source=None)
+    d["risks"] = d["risks"][:2]
+    d["outcome"] = "COMPLETO"
+    d["outcome_reason"] = None
+    return d
+
+
+class ValidateIdentification(unittest.TestCase):
+    def bad(self, doc, fragment):
+        errs = validate(doc)
+        self.assertTrue(any(fragment in e for e in errs), f"{fragment!r} non trovato in {errs}")
+
+    def test_example_passes_and_cli(self):
+        self.assertEqual(validate(sample()), [])
+        r = subprocess.run([sys.executable, "scripts/validate_risk_identification.py", str(EXAMPLE.relative_to(ROOT))],
+                           cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("PASS", r.stdout)
+
+    def test_complete_passes(self):
+        self.assertEqual(validate(complete()), [])
+
+    def test_status_vocabulary_and_risk_statuses(self):
+        a = sample(); a["risks"][0]["status"] = "STATO_INESISTENTE"
+        self.bad(a, "stati ammessi")
+        for st in ("IPOTESI", "DECISIONE_APPROVATA", "MANCANTE", "NON_APPLICABILE"):
+            a = sample(); a["risks"][1]["status"] = st
+            self.bad(a, "non ammesso per un rischio")
+
+    def test_every_risk_needs_origin_otherwise_proposal_with_null_value(self):
+        a = sample(); a["risks"][1]["source"] = None
+        self.bad(a, "DICHIARATO richiede un riferimento")
+        self.bad(a, "origine dichiarata o documentale")
+        a = sample(); a["risks"][1].update(status="PROPOSTA", source=None)
+        self.bad(a, "evento, cause, conseguenza e fonte null")
+        a = sample(); a["risks"][2]["event"] = "Rottura della cella frigorifera"
+        self.bad(a, "evento, cause, conseguenza e fonte null")
+        a = sample(); a["risks"][2]["source"] = copy.deepcopy(MSG)
+        self.bad(a, "evento, cause, conseguenza e fonte null")
+        a = sample(); a["risks"][2]["area"] = None
+        self.bad(a, "indica l'area da esplorare")
+
+    def test_proposal_links_existing_problem(self):
+        a = sample(); a["risks"][2]["related_problem_id"] = "PR-99"
+        self.bad(a, "problema inesistente")
+        a = sample(); a["risks"][1]["related_problem_id"] = "PR-01"
+        self.bad(a, "ammesso solo per una voce PROPOSTA")
+
+    def test_verified_needs_examined_dated_document(self):
+        a = sample(); a["risks"][1].update(status="VERIFICATO", source=copy.deepcopy(DOC_B))
+        self.assertEqual(validate(a), [])
+        a["risks"][1]["source"] = copy.deepcopy(MSG)
+        self.bad(a, "VERIFICATO richiede un documento esaminato")
+        a["risks"][1]["source"] = copy.deepcopy(DOC_UNEXAMINED)
+        self.bad(a, "VERIFICATO richiede un documento esaminato")
+
+    def test_chat_statement_is_declared_never_verified(self):
+        a = sample(); a["risks"][0]["source"] = copy.deepcopy(MSG)
+        self.bad(a, "VERIFICATO richiede")
+
+    def test_conflict_needs_two_examined_documents_and_null_event(self):
+        a = sample()
+        a["risks"][1].update(status="CONFLITTO_FONTI", event=None, causes=None, consequence=None, source=None,
+                             conflict_sources=[copy.deepcopy(DOC_A), copy.deepcopy(DOC_B)])
+        self.assertEqual(validate(a), [])
+        a["risks"][1]["conflict_sources"] = [copy.deepcopy(DOC_A), copy.deepcopy(DOC_A)]
+        self.bad(a, "almeno due fonti documentali distinte")
+        a["risks"][1]["conflict_sources"] = [copy.deepcopy(DOC_A), copy.deepcopy(MSG)]
+        self.bad(a, "almeno due fonti documentali distinte")
+        a["risks"][1]["conflict_sources"] = [copy.deepcopy(DOC_A), copy.deepcopy(DOC_B)]
+        a["risks"][1]["event"] = "Ritardo di consegna"
+        self.bad(a, "il dato deve essere null")
+
+    def test_unknown_stays_null_never_placeholder(self):
+        a = sample(); a["context"]["perimeter"] = None; a["context"]["objective"] = None
+        self.assertEqual(validate(a), [])
+        for ph in ("non indicato", "n.d.", "TBD", "da definire", "-", "unknown"):
+            a = sample(); a["risks"][0]["consequence"] = ph
+            self.bad(a, "segnaposto")
+        a = sample(); a["risks"][0]["causes"] = ["N/A"]
+        self.bad(a, "testi veri")
+        a = sample(); a["risks"][0]["causes"] = []
+        self.bad(a, "elenco non vuoto")
+        a = sample(); a["risks"][0]["label"] = ""
+        self.bad(a, "label")
+
+    def test_short_legitimate_text_is_accepted(self):
+        a = sample(); a["risks"][0]["consequence"] = "Ritardo"
+        a["risks"][0]["causes"] = ["Collaudo non ancora fatto, data da definire con il fornitore"]
+        self.assertEqual(validate(a), [])
+
+    def test_no_evaluation_owner_or_due_fields(self):
+        for key in ("probability", "impact", "index", "inherent", "residual", "target", "owner", "due", "controls", "treatments"):
+            a = sample(); a["risks"][0][key] = None
+            self.bad(a, "campo non ammesso")
+
+    def test_no_merit_or_risk_level_conclusions(self):
+        a = sample(); a["risks"][0]["label"] = "Rischio alto di guasto"
+        self.bad(a, "conclusione di merito")
+        a = sample(); a["risks"][0]["consequence"] = "Livello di rischio elevato"
+        self.bad(a, "conclusione di merito")
+        a = sample(); a["outcome_reason"] = "Elenco garantito completo"
+        self.bad(a, "outcome_reason")
+        a = sample(); a["risks"][0]["note"] = "Conforme a ISO 31000"
+        self.bad(a, "conclusione di merito")
+
+    def test_duplicate_event_and_id(self):
+        a = sample(); a["risks"][1]["event"] = a["risks"][0]["event"].upper()
+        self.bad(a, "duplicato di un altro rischio")
+        a = sample(); a["risks"][1]["id"] = "R-001"
+        self.bad(a, "duplicato")
+        a = sample(); a["risks"][1]["id"] = "R1"
+        self.bad(a, "formato R-nnn")
+
+    def test_problem_is_separate_from_risks(self):
+        a = sample(); a["problems"] = None
+        self.bad(a, "problems: elenco richiesto")
+        a = sample(); a["problems"][0]["source"] = None
+        self.bad(a, "DICHIARATO richiede un riferimento")
+        a = sample(); a["problems"][0]["status"] = "IPOTESI"
+        self.bad(a, "non ammesso qui")
+
+    def test_all_five_areas_and_missing_area_is_not_free_of_risks(self):
+        a = sample(); a["areas"] = a["areas"][:4]
+        self.bad(a, "manca l'area 'normativa'")
+        a = sample(); a["areas"][1]["status"] = "DICHIARATO"
+        self.bad(a, "cita la fonte consultata")
+        a = sample(); a["areas"][1]["area"] = "ambientale"
+        self.bad(a, "areas[1].area")
+        a = sample(); a["areas"][2]["area"] = "operativa"
+        self.bad(a, "area duplicata")
+        a = sample(); a["risks"][1]["area"] = "finanziaria"
+        self.bad(a, "area MANCANTE")
+
+    def test_outcome_requires_reason_and_vocabulary(self):
+        a = sample(); a["outcome_reason"] = None
+        self.bad(a, "motivo richiesto")
+        a = sample(); a["outcome"] = "QUASI_COMPLETO"
+        self.bad(a, "esiti ammessi")
+        a = sample(); a["limits"] = None
+        self.bad(a, "limits")
+
+    def test_complete_requires_everything(self):
+        a = complete(); a["areas"][1]["status"] = "MANCANTE"; a["areas"][1]["source"] = None
+        self.bad(a, "area 'finanziaria'")
+        a = complete(); a["areas"][1]["status"] = "DA_CONFERMARE"
+        self.bad(a, "area 'finanziaria'")
+        a = complete(); a["context"]["perimeter"] = None
+        self.bad(a, "perimetro o obiettivo ignoti")
+        a = complete(); a["risks"].append(sample()["risks"][2])
+        self.bad(a, "voci PROPOSTA")
+        a = complete(); a["risks"][1]["status"] = "DA_CONFERMARE"
+        self.bad(a, "DA_CONFERMARE")
+        a = complete(); a["risks"][1]["source"] = copy.deepcopy(DOC_UNEXAMINED)
+        self.bad(a, "documenti citati e non esaminati")
+        a = complete(); a["risks"] = []
+        self.bad(a, "elementi essenziali")
+
+    def test_blocked_and_partial_rules(self):
+        a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
+        self.bad(a, "l'esito è PARZIALE")
+        none = sample(); none["risks"] = [none["risks"][2]]
+        none["outcome"] = "PARZIALE"
+        self.bad(none, "PARZIALE richiede almeno un elemento essenziale")
+        none["outcome"] = "BLOCCATO_DA_DATI"; none["outcome_reason"] = "Nessun rischio dichiarato né documentato"
+        self.assertEqual(validate(none), [])
+        none["outcome"] = "BLOCCATO_DA_FONTI"
+        self.bad(none, "richiede un dato CONFLITTO_FONTI")
+
+    def test_blocked_da_fonti_when_only_unexamined_document(self):
+        a = sample()
+        a["risks"] = [{"id": "R-001", "label": "Ritardo di consegna", "area": "operativa", "event": "Ritardo di consegna dei componenti",
+                       "causes": None, "consequence": None, "status": "NON_VERIFICABILE", "source": copy.deepcopy(DOC_UNEXAMINED), "note": None}]
+        a["outcome"] = "BLOCCATO_DA_FONTI"; a["outcome_reason"] = "Documento citato ma non fornito"
+        self.assertEqual(validate(a), [])
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.bad(a, "unico ostacolo sono le fonti")
+
+
+if __name__ == "__main__":
+    unittest.main()

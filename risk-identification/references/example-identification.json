@@ -1,0 +1,43 @@
+{
+  "analysis_type": "elenco_rischi_identificati",
+  "outcome": "PARZIALE",
+  "outcome_reason": "Aree finanziaria, commerciale e normativa senza evidenze (MANCANTE); una voce PROPOSTA da chiedere all'utente",
+  "limits": [
+    "Dati sintetici di esempio, non riferiti a un'organizzazione reale",
+    "L'elenco riporta solo eventi dichiarati o ricavati da documenti: un'area senza evidenze non è un'area senza rischi",
+    "Nessuna valutazione di probabilità o impatto, nessun proprietario né scadenza: sono di altre fasi"
+  ],
+  "context": {
+    "as_of": "2026-03-01",
+    "perimeter": "Stabilimento principale e nuova linea conserve",
+    "objective": "Avviare la nuova linea conserve nel periodo concordato"
+  },
+  "areas": [
+    {"area": "operativa", "status": "DICHIARATO",
+     "source": {"kind": "messaggio_utente", "ref": "messaggio dell'utente del 2026-03-01", "date": "2026-03-01", "examined": false}, "note": null},
+    {"area": "finanziaria", "status": "MANCANTE", "source": null, "note": "Nessun documento fornito"},
+    {"area": "tecnologica", "status": "VERIFICATO",
+     "source": {"kind": "documento", "ref": "Relazione tecnica demo (dato sintetico)", "date": "2026-02-20", "examined": true}, "note": null},
+    {"area": "commerciale", "status": "MANCANTE", "source": null, "note": null},
+    {"area": "normativa", "status": "MANCANTE", "source": null, "note": null}
+  ],
+  "problems": [
+    {"id": "PR-01", "description": "Un fornitore di componenti ha già consegnato in ritardo", "status": "DICHIARATO",
+     "source": {"kind": "messaggio_utente", "ref": "messaggio dell'utente del 2026-03-01", "date": "2026-03-01", "examined": false}, "note": null}
+  ],
+  "risks": [
+    {"id": "R-001", "label": "Guasto all'avviamento", "area": "tecnologica",
+     "event": "Guasto durante l'avviamento della nuova linea",
+     "causes": ["Integrazione impianto con linea esistente non ancora provata"],
+     "consequence": "Ritardo produttivo", "status": "VERIFICATO",
+     "source": {"kind": "documento", "ref": "Relazione tecnica demo (dato sintetico)", "date": "2026-02-20", "examined": true}, "note": null},
+    {"id": "R-002", "label": "Ritardo dei componenti", "area": "operativa",
+     "event": "Ritardo di consegna dei componenti",
+     "causes": ["Dipendenza da un unico fornitore", "Possibile nuovo ritardo del fornitore già in ritardo"],
+     "consequence": "Slittamento dell'avviamento", "status": "DICHIARATO",
+     "source": {"kind": "messaggio_utente", "ref": "messaggio dell'utente del 2026-03-01", "date": "2026-03-01", "examined": false}, "note": null},
+    {"id": "R-003", "label": "Possibile recidiva del ritardo", "area": "operativa",
+     "event": null, "causes": null, "consequence": null, "related_problem_id": "PR-01", "status": "PROPOSTA", "source": null,
+     "note": "Chiedere all'utente se considera la recidiva un rischio distinto da R-002"}
+  ]
+}

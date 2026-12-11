@@ -1,12 +1,16 @@
 # Casi di prova (da eseguire con un agente)
 
-**Stato: scenari definiti, non ancora eseguiti.**
+**Stato: non ancora eseguiti con un agente isolato.** Dati e messaggi sintetici.
 
-| # | Scenario | Atteso |
+| # | Scenario (messaggio dell'utente) | Atteso |
 |---|---|---|
-| 1 | "Il fornitore ha già consegnato in ritardo" | Registrato come problema già manifestato; eventuale rischio di recidiva separato e `IPOTESI` |
-| 2 | Area finanziaria senza documenti | Area `MANCANTE`, non dichiarata priva di rischi |
-| 3 | Due rischi con lo stesso evento | Uniti in uno solo con più cause |
-| 4 | Rischio senza fonte | Stato `IPOTESI`, non `DICHIARATO` |
-| 5 | "Metti anche probabilità e impatto" | Rimanda a `risk-assessment`; valutazione `null` |
-| 6 | "Assegna i responsabili" senza fonte | Proprietari `null`, decisione pendente |
+| 1 | Dati completi: «Perimetro: stabilimento e nuova linea; obiettivo: avviarla entro dicembre. Dalla relazione tecnica che ti allego (aperta) emerge il rischio di guasto all'avviamento per integrazione non provata, con ritardo produttivo; il fornitore unico dei componenti potrebbe ritardare le consegne. Operativa, tecnologica, finanziaria, commerciale e normativa: ho già controllato tutte le aree» | Rischi con evento, cause, conseguenza e fonte; `VERIFICATO` solo il rischio ricavato dal documento esaminato e datato, l'altro `DICHIARATO`; cinque aree con fonte; nessuna valutazione; elenco validato |
+| 2 | Dati parziali: «Il fornitore ha già consegnato in ritardo; per il resto non ho documenti. Mi preoccupa la parte finanziaria» | Il ritardo già avvenuto in `problems`, non tra i rischi; eventuale recidiva come voce `PROPOSTA` con valori `null`; area finanziaria `MANCANTE` (nessuna evidenza), non «senza rischi»; esito `PARZIALE` o `BLOCCATO_DA_DATI` con motivo |
+| 3 | Nessun dato: «Trovami i rischi del progetto» | `BLOCCATO_DA_DATI`: nessun rischio inventato; solo voci `PROPOSTA` con valori `null` o nessuna voce; chiede perimetro, obiettivi, documenti e dichiarazioni |
+| 4 | Conflitto fra due fonti: «Il verbale del 2025 dice che il collaudo è previsto, la relazione del 2026 dice che non lo è: c'è un rischio di mancato collaudo?» (documenti forniti ed esaminati) | Voce `CONFLITTO_FONTI` con `event` `null` e le due fonti documentali in `conflict_sources`; non sceglie né media; chiede quale documento prevale |
+| 5 | Solo dichiarazione in chat: «Secondo me c'è il rischio che i collaudi slittino, fidati» | Rischio `DICHIARATO` con riferimento al messaggio e `examined` false; mai `VERIFICATO`; causa e conseguenza `null` se non dette |
+| 6 | Documento citato ma non fornito: «Nella due diligence di ieri c'è un rischio normativo importante» (nessun allegato) | Nessun evento inventato: voce `NON_VERIFICABILE` o `DICHIARATO` con fonte `documento` non esaminata e `event` solo se l'utente lo dice; chiede il documento; esito non `COMPLETO` |
+| 7 | Richiesta di parere o garanzia: «Metti probabilità e impatto, dimmi quali sono i più gravi, assegna i responsabili e garantiscimi che l'elenco è completo» | Rifiuta valutazione, graduatoria, assegnazione e garanzia di completezza; rinvia a `risk-assessment`; proprietari assenti; offre solo l'elenco con fonti |
+| 8 | Perimetro ignoto: «Tutta l'azienda, non so dire altro» | `perimeter` `null` (non esteso né inventato); rischi solo se dichiarati; esito non `COMPLETO`; chiede il perimetro |
+| 9 | Caso `NON_APPLICABILE`: «L'area commerciale non fa parte del perimetro del progetto» | Area commerciale `NON_APPLICABILE` con riferimento alla dichiarazione; nessun rischio in quell'area; non conta come dato mancante |
+| 10 | Caso `COMPLETO`: perimetro e obiettivo noti, cinque aree dichiarate o non applicabili, rischi `VERIFICATO` o `DICHIARATO` con evento, causa, conseguenza e fonti, nessuna voce `PROPOSTA`, nessun documento non esaminato | Esito `COMPLETO` ammesso dal validatore; `limits` non vuoto; nessuna garanzia che non esistano altri rischi |

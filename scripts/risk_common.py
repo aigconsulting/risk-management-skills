@@ -115,8 +115,8 @@ def check_source(src, tag, errors, tally=None):
     return True
 
 
-def check_text(obj, key, tag, errors, required=False):
-    """Testo non segnaposto e senza conclusioni di merito; null ammesso se non obbligatorio."""
+def check_text(obj, key, tag, errors, required=False, extra=None):
+    """Testo non segnaposto e senza conclusioni di merito (né frasi del filtro `extra`); null ammesso se non obbligatorio."""
     v = obj.get(key)
     if v is None:
         if required:
@@ -127,9 +127,12 @@ def check_text(obj, key, tag, errors, required=False):
     elif MERIT.search(v):
         errors.append(f"{tag}.{key}: nessuna conclusione di merito, parere, garanzia, conformità o giudizio sul livello di rischio "
                       "(le avvertenze vanno in limits)")
+    elif extra is not None and extra.search(v):
+        errors.append(f"{tag}.{key}: frase non ammessa in questa scheda (nessuna valutazione, esito o confronto attribuiti dalla skill; "
+                      "le avvertenze vanno in limits)")
 
 
-def check_fact(tag, obj, errors, tally, datum=(), allowed=None):
+def check_fact(tag, obj, errors, tally, datum=(), allowed=None, extra=None):
     """Controlli comuni a ogni voce con stato e fonte. `datum` = chiavi del dato: null solo con MANCANTE,
     NON_APPLICABILE o CONFLITTO_FONTI; con questi stati il dato è null. Restituisce lo stato (o None)."""
     if not isinstance(obj, dict):
@@ -172,7 +175,7 @@ def check_fact(tag, obj, errors, tally, datum=(), allowed=None):
         tally.unresolved = True
     if st in ("CONFLITTO_FONTI", "NON_VERIFICABILE"):
         tally.source_flag = True
-    check_text(obj, "note", tag, errors)
+    check_text(obj, "note", tag, errors, extra=extra)
     return st
 
 

@@ -142,6 +142,12 @@ class ValidateTreatment(unittest.TestCase):
         a = sample(); a["outcome_reason"] = "Piano garantito"
         self.bad(a, "outcome_reason")
 
+    def test_claims_in_fact_notes_are_rejected_too(self):
+        a = sample(); tr(a, "T-05")["cost"]["note"] = "Più economico delle alternative"
+        self.bad(a, "frase non ammessa")
+        a = sample(); tr(a, "T-02")["expected_effect"]["note"] = "Riduce il rischio a livello basso"
+        self.bad(a, "frase non ammessa")
+
     def test_references_must_exist(self):
         a = sample(); tr(a, "T-01")["risk_id"] = "R-099"
         self.bad(a, "rischio inesistente")

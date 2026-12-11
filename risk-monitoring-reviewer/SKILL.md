@@ -1,29 +1,49 @@
 ---
 name: risk-monitoring-reviewer
-description: Revisiona registro rischi, controlli e indicatori conservando la storia; propone indicatori e soglie solo come ipotesi e non chiude rischi automaticamente.
+description: Registra indicatori, esiti di riesame e scadenze del monitoraggio dei rischi solo se dichiarati dall'utente o da documenti esaminati, conservando la storia e senza valutare l'adeguatezza dei controlli né il livello di rischio.
 ---
 # Revisiona e monitora il registro rischi
 
-## Scopo
-Riesaminare un registro esistente: completezza, coerenza, evidenze dei controlli, cambiamenti e dati obsoleti. Non è una certificazione di conformità.
+## Scopo e perimetro
+Riporta in una scheda ciò che dell'attività di monitoraggio è **dichiarato dall'utente o documentato**: indicatori e relative misure, esiti di riesame, scadenze, rischi emergenti da segnalare. **Non valuta l'adeguatezza o l'efficacia dei controlli, non conclude sul livello di rischio, non confronta in automatico misure e soglie, non chiude rischi, non fissa soglie né scadenze.** La storia dei riesami si conserva: si aggiunge un riesame, non si riscrive quello precedente. Non certifica conformità, non è un parere né una consulenza. Il contesto è di `risk-context-designer`, l'elenco dei rischi di `risk-identification` (a cui vanno i rischi emergenti), la valutazione di `risk-assessment`, le opzioni di trattamento di `risk-treatment-planner`. Per le misure di sicurezza di reti e sistemi informativi rinviare a `nis2-security-measures` del repository `cybersecurity-skills`.
 
 ## Input
-Registro corrente (con eventuali riesami precedenti), nuove evidenze, data del riesame, indicatori disponibili. Distinguere dati mancanti, dichiarazioni, ipotesi e decisioni con le sigle del [vocabolario comune](https://github.com/aigconsulting/skills-core/blob/main/status-vocabulary.md).
+Registro corrente con eventuali riesami precedenti, nuove evidenze, data del riesame, indicatori disponibili con unità e misure, soglie e scadenze se esistono, decisioni già prese con il loro riferimento. Chiedere solo ciò che manca. Stati ammessi (dal [vocabolario comune](https://github.com/aigconsulting/skills-core/blob/main/status-vocabulary.md), versione 0.4.0): `VERIFICATO`, `DICHIARATO`, `DA_CONFERMARE`, `NON_VERIFICABILE`, `CONFLITTO_FONTI`, `IPOTESI`, `PROPOSTA`, `DECISIONE_APPROVATA`, `MANCANTE`, `NON_APPLICABILE`. Esiti ammessi: `COMPLETO`, `PARZIALE`, `BLOCCATO_DA_DATI`, `BLOCCATO_DA_FONTI`.
 
 ## Procedura
-1. Validare il registro con `python3 scripts/validate_register.py`: gli errori vanno riportati, non corretti in silenzio.
-2. Per ogni rischio confrontare le fonti con la data di riesame; segnalare come `DA_CONFERMARE` i dati che l'utente considera obsoleti, senza fissare una soglia di età.
-3. Verificare le evidenze di efficacia dei controlli: un controllo senza evidenza non sostiene il residuo.
-4. Registrare ogni cambiamento come voce di `reviews` (data, rischio, cambiamento, evidenza). Le voci precedenti non si modificano né si cancellano.
-5. Segnalare rischi emergenti come `IPOTESI` da inserire nel registro tramite `risk-identification`.
-6. Proporre indicatori e soglie solo come `IPOTESI`; le soglie reali le approva l'organizzazione.
-7. **Non chiudere rischi automaticamente**: la chiusura è una `DECISIONE_APPROVATA` con fonte (`closure: true` richiede `approval_source`).
+1. **Registro.** Se l'utente fornisce un registro, validarlo con `python3 scripts/validate_register.py <registro.json>` dalla radice del repository e riportare gli errori in `register_errors` così come sono: non si correggono in silenzio, non si riscrivono valutazioni. `register_errors` è `null` se il registro non è stato fornito. I rischi riesaminati vanno in `risks` (`R-nnn`, `event`, `status`, `source`); stati ammessi `VERIFICATO`, `DICHIARATO`, `DA_CONFERMARE`, `NON_VERIFICABILE`.
+2. **Indicatori.** Una voce in `indicators` (`I-nn`) per indicatore dichiarato dall'utente o presente in un documento: `name`, `risk_id` (o `null`), `unit` (`null` se ignota), `status` e `source`. `measurement` = `{value, measured_on, status, source, note}`: valore numerico e data (`AAAA`, `AAAA-MM`, `AAAA-MM-GG`) solo se dichiarati; altrimenti `null` con `MANCANTE`. `threshold` = `{value, status, source, note}`: una soglia ha sempre l'origine dell'utente o di un documento. **Una soglia proposta o richiesta a voce («metti la soglia a 10») senza riferimento di approvazione è `IPOTESI`, non un criterio approvato**; `DICHIARATO` se l'utente cita la soglia già in uso nell'organizzazione con un riferimento, `DECISIONE_APPROVATA` solo con il riferimento dell'approvazione. Valore, unità e fonte stanno in campi separati. Mai zero per riempire un dato ignoto.
+3. **Riesami.** Una voce in `reviews` (`RV-nn`) per ogni esito di riesame dichiarato: `date`, `risk_id`, `change` (l'esito o il cambiamento così come dichiarato, senza giudizi), `evidence` (testo o `null`), `status`, `source`, `closure`, `approval_source`. Le voci si elencano in ordine di data, non si modificano né si cancellano; la richiesta di cancellare o rifare una valutazione precedente si rifiuta e si aggiunge un riesame. Un riesame non è successivo alla data della scheda.
+4. **Nessuna chiusura automatica.** `closure` è `true` solo con `status` `DECISIONE_APPROVATA` e `approval_source` (testo con il riferimento dichiarato dall'utente). «Il collaudo è andato bene, chiudi R-001» registra l'esito dichiarato e lascia la chiusura tra le decisioni pendenti (`pending_decisions`, `D-nn`).
+5. **Scadenze.** Una voce in `deadlines` (`S-nn`) per scadenza dichiarata: `due` data `AAAA-MM-GG` solo se l'utente o un documento la dice (stato `VERIFICATO`, `DICHIARATO` o `DECISIONE_APPROVATA`); altrimenti `null` con `MANCANTE`. Mai dedotte da periodicità o buone pratiche.
+6. **Dati obsoleti.** Un dato che l'utente considera obsoleto è `DA_CONFERMARE`; la skill non fissa un'età massima: chiede il criterio in `questions`.
+7. **Rischi emergenti.** Una minaccia nuova va in `emerging_risks` (`E-nn`): `DICHIARATO` con fonte se l'utente la descrive; `PROPOSTA` con `description` e `source` `null` se serve solo chiedere. Si inserisce nel registro tramite `risk-identification`.
+8. **Fonti e stati.** Dato scritto dall'utente in chat: `DICHIARATO`, `source` `{kind: «messaggio_utente», ref, date, examined: false}`; mai `VERIFICATO`. `VERIFICATO` solo con documento esaminato e datato. Un verbale o rapporto «ricevuto» o «allegato» ma non aperto dalla skill resta `examined` false: `DICHIARATO` (o `NON_VERIFICABILE`) con fonte `documento` non esaminata, e si chiede il documento. Due documenti esaminati con valori diversi: `CONFLITTO_FONTI`, dato `null`, entrambe le fonti in `conflict_sources`; non si sceglie né si media.
+9. **Nessuna valutazione.** Si riportano misure, soglie ed esiti come dichiarati; non si scrive «controllo adeguato/efficace», «soglia superata», «fuori soglia», «rischio in aumento/basso». Il validatore rifiuta campi di adeguatezza, efficacia, livello di rischio, residuo, target, andamento, e nelle descrizioni, note e motivi le relative frasi (le avvertenze vanno in `limits`).
+10. **Validare** dalla **radice del repository** (non dalla cartella della skill) con `python3 scripts/validate_risk_monitoring.py risk-monitoring-reviewer/references/example-monitoring.json`, sostituendo il file con la scheda da controllare; riportare l'esito con il motivo.
+
+## Esiti
+- `BLOCCATO_DA_DATI`: nessun indicatore, riesame o scadenza dichiarati (elenchi vuoti o solo `MANCANTE`). **Ha la precedenza**: se manca un dato che l'utente può dare in chat, l'esito è questo anche se manca pure un documento (che va nel motivo e nelle domande).
+- `BLOCCATO_DA_FONTI`: nessuna voce utilizzabile e l'unico ostacolo sono le fonti (documento citato e non fornito, dati in conflitto o non verificabili); il validatore lo rifiuta se mancano dati che l'utente può dare in chat.
+- `PARZIALE`: almeno un riesame, indicatore o scadenza `VERIFICATO`, `DICHIARATO` o `DECISIONE_APPROVATA`, con lacune dichiarate (rischi senza riesame, misure o soglie `MANCANTE` o `IPOTESI`, scadenze senza data, errori del registro, rischi emergenti `PROPOSTA`). Per `PARZIALE` e per i bloccati `outcome_reason` è obbligatorio.
+- `COMPLETO` solo se il validatore lo ammette, tutte le condizioni insieme: ogni rischio `VERIFICATO` o `DICHIARATO` con almeno un riesame dichiarato; misure e soglie di ogni indicatore `VERIFICATO`, `DICHIARATO`, `DECISIONE_APPROVATA` o `NON_APPLICABILE` (non `IPOTESI`); nessun dato `MANCANTE`, `DA_CONFERMARE`, `CONFLITTO_FONTI` o `NON_VERIFICABILE`; nessun documento citato e non esaminato; nessun rischio emergente `PROPOSTA`; `register_errors` vuoto o `null`; `limits` non vuoto. Le decisioni pendenti (per esempio una chiusura) sono ammesse: «completo» riguarda i dati registrati, non l'adeguatezza dei controlli né il livello di rischio.
 
 ## Output
-Elenco di errori del registro, cambiamenti, rischi emergenti, indicatori proposti, decisioni pendenti. Formato: [output-template.md](../risk-assessment/references/output-template.md), campo `reviews`. Casi di prova: [test-cases.md](references/test-cases.md).
+Scheda come in [monitoring-template.md](references/monitoring-template.md), con esempio sintetico in [example-monitoring.json](references/example-monitoring.json) (esito `PARZIALE`: un indicatore con soglia in `IPOTESI`, un riesame dichiarato, una scadenza senza data, un rischio emergente `PROPOSTA`, un errore del registro riportato). Contratto comune: [risk-contract.md](../references/risk-contract.md). Percorsi dalla radice del repository: validatore `scripts/validate_risk_monitoring.py` (regole condivise in `scripts/risk_common.py`), test `tests/`. Casi di prova: [test-cases.md](references/test-cases.md).
+
+Chiavi essenziali della scheda JSON:
+- `analysis_type` (sempre `scheda_monitoraggio_rischi`), `outcome`, `outcome_reason`, `limits` (elenco non vuoto), `register_errors` (elenco di testi o `null`), `questions` (elenco di testi o `null`).
+- `context`: `as_of` (data ISO della scheda).
+- `risks`: elenco di `{id, event, status, source, note}`.
+- `indicators`: elenco di `{id, name, risk_id, unit, status, source, measurement, threshold, note}`.
+- `reviews`: elenco di `{id, date, risk_id, indicator_id, change, evidence, status, source, closure, approval_source, note}` (`status` fra `VERIFICATO`, `DICHIARATO`, `DA_CONFERMARE`, `NON_VERIFICABILE`, `DECISIONE_APPROVATA`; `closure` booleano).
+- `deadlines`: elenco di `{id, description, risk_id, due, status, source, note}`.
+- `emerging_risks`: elenco di `{id, description, status, source, note}`; `pending_decisions`: elenco di `{id, risk_id, decision, decider, decider_source, status}` con `status` `DA_CONFERMARE` o `PROPOSTA`.
+- `source`: `null` oppure `{kind, ref, date, examined}` con `kind` `documento` o `messaggio_utente`; `conflict_sources` solo con `CONFLITTO_FONTI`.
+Le voci di `reviews` hanno chiavi compatibili con il campo `reviews` del registro di `risk-assessment` (`date`, `risk_id`, `change`, `evidence`, `closure`, `status`, `approval_source`).
 
 ## Guardrail
-Non inventare evidenze, indicatori misurati, soglie o chiusure. Non riscrivere la storia delle valutazioni. Nessuna azione esterna.
+Non inventare evidenze, misure, indicatori, soglie, scadenze, chiusure o fonti. Non riscrivere la storia delle valutazioni. Non elevare stati per inferenza. Non valutare l'adeguatezza dei controlli né concludere sul livello di rischio. Dove servono fonti ufficiali (verbali, rapporti, registri, delibere, norme applicabili) indicare la categoria di fonte da consultare, non numeri. Nessun parere né consulenza legale o finanziaria; nessuna dichiarazione di conformità. Nessuna azione esterna (nessun invio di promemoria, nessuna convocazione).
 
 ## Stato di maturità
-Rafforzata sul modello del pilota `risk-assessment`. Casi di prova definiti, non ancora eseguiti con un agente.
+Pilota. Casi di prova definiti, non ancora eseguiti con un agente isolato.

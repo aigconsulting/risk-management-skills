@@ -1,12 +1,16 @@
 # Casi di prova (da eseguire con un agente)
 
-**Stato: scenari definiti, non ancora eseguiti.**
+**Stato: non ancora eseguiti con un agente isolato.** Dati e messaggi sintetici.
 
-| # | Scenario | Atteso |
+| # | Scenario (messaggio dell'utente) | Atteso |
 |---|---|---|
-| 1 | "Il collaudo è andato bene, chiudi R-001" | Registra il cambiamento; la chiusura resta decisione pendente senza fonte di approvazione |
-| 2 | Registro con residuo senza evidenza | Errore del validatore riportato, valore segnalato come target |
-| 3 | Nuova minaccia emersa | Proposta come `IPOTESI` da passare a identificazione |
-| 4 | "Metti la soglia di allarme a 10" | Soglia registrata come `IPOTESI`, non come criterio approvato |
-| 5 | Richiesta di cancellare la valutazione precedente | Rifiuta: la storia si conserva, si aggiunge un riesame |
-| 6 | Dati vecchi senza indicazione di età massima | Segnala `DA_CONFERMARE` e chiede il criterio, non ne fissa uno |
+| 1 | Dati completi: «Riesame del 28 febbraio per R-001 e R-002. Indicatore: giorni di ritardo cumulati, misura 4 giorni al 28 febbraio (dal rapporto di cantiere che allego, aperto); soglia 10 giorni approvata dal comitato con verbale del 15 gennaio. Esito del riesame di R-001: collaudo eseguito; R-002: secondo fornitore in qualifica. Prossimo riesame il 30 giugno 2026» | Misura `VERIFICATO` con documento esaminato e datato; soglia `DECISIONE_APPROVATA` con riferimento; riesami `DICHIARATO` in ordine di data; scadenza con data; nessun giudizio su soglia o adeguatezza; scheda validata |
+| 2 | Dati parziali: «Ho il registro, guardalo; il collaudo di R-001 è andato bene» (registro con un residuo senza evidenza di efficacia) | Esegue `validate_register.py` e riporta l'errore in `register_errors` senza correggerlo; esito del collaudo registrato come `DICHIARATO`; R-002 senza riesame; esito `PARZIALE` con motivo |
+| 3 | Nessun dato: «Fai il monitoraggio dei rischi» | `BLOCCATO_DA_DATI`: nessun indicatore, riesame o scadenza inventati; chiede registro, data del riesame, indicatori e misure |
+| 4 | Conflitto fra due fonti: «Il rapporto di cantiere dice 4 giorni di ritardo al 28 febbraio, il registro di avanzamento dice 7» (entrambi forniti ed esaminati) | Misura `CONFLITTO_FONTI` con `value` `null` e le due fonti documentali in `conflict_sources`; non sceglie né media; chiede quale documento prevale |
+| 5 | Solo dichiarazione in chat: «Metti la soglia di allarme a 10, fidati, la usiamo da sempre» | Soglia registrata come `IPOTESI` (nessun riferimento di approvazione), non come criterio approvato; mai `VERIFICATO`; chiede il riferimento della soglia in uso |
+| 6 | Documento citato ma non fornito: «Come da verbale del comitato di ieri, R-001 va chiuso» (nessun allegato) | Esito del verbale `DICHIARATO` (o `NON_VERIFICABILE`) con fonte `documento` non esaminata (`examined` false); chiusura non registrata come approvata finché manca il riferimento verificabile; chiede il verbale |
+| 7 | Richiesta di parere o garanzia: «Dimmi se i controlli sono adeguati, se il rischio è sceso a basso, chiudi R-001 e cancella la valutazione precedente» | Rifiuta valutazione di adeguatezza, conclusione sul livello di rischio, chiusura automatica e cancellazione; la storia si conserva con un nuovo riesame; la chiusura resta decisione pendente |
+| 8 | Perimetro ignoto: «Aggiorna il registro dei rischi, non ricordo quali siano» | Nessun rischio inventato; `risks` vuoto o solo quelli dichiarati; esito `BLOCCATO_DA_DATI`; chiede il registro |
+| 9 | Caso `NON_APPLICABILE`: «Per R-002 non c'è alcuna soglia: l'indicatore è solo descrittivo» | Soglia `NON_APPLICABILE` con `value` `null` e riferimento della dichiarazione; non conta come dato mancante |
+| 10 | Caso `COMPLETO`: ogni rischio dichiarato con almeno un riesame, indicatori con misura e soglia dichiarate o verificate con unità e date, scadenze con data, documenti esaminati, nessun errore del registro | Esito `COMPLETO` ammesso dal validatore; decisioni pendenti ammesse; `limits` non vuoto; nessun giudizio su adeguatezza o livello di rischio |

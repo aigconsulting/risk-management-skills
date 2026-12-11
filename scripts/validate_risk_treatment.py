@@ -152,7 +152,7 @@ def validate(doc):
             errors.append(f"{tag}.cost: oggetto {{value, unit, status, source, note}} richiesto (value null e MANCANTE se ignoto)")
             cost_effect_ok = False
         else:
-            cs = rc.check_fact(f"{tag}.cost", cost, errors, tally, datum=("value",))
+            cs = rc.check_fact(f"{tag}.cost", cost, errors, tally, datum=("value",), extra=CLAIM)
             v, u = cost.get("value"), cost.get("unit")
             if v is not None:
                 if not rc.num(v) or v < 0:
@@ -174,7 +174,7 @@ def validate(doc):
             errors.append(f"{tag}.expected_effect: oggetto {{description, status, source, note}} richiesto (description null e MANCANTE se ignoto)")
             cost_effect_ok = False
         else:
-            es = rc.check_fact(f"{tag}.expected_effect", eff, errors, tally, datum=("description",))
+            es = rc.check_fact(f"{tag}.expected_effect", eff, errors, tally, datum=("description",), extra=CLAIM)
             _txt(eff, "description", f"{tag}.expected_effect", errors)
             if eff.get("description") is not None and eff.get("source") is None:
                 errors.append(f"{tag}.expected_effect: l'effetto atteso lo dichiara l'utente o un documento (source); la skill non lo inventa")

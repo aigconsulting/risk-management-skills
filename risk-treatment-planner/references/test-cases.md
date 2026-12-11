@@ -1,12 +1,16 @@
 # Casi di prova (da eseguire con un agente)
 
-**Stato: scenari definiti, non ancora eseguiti.**
+**Stato: non ancora eseguiti con un agente isolato.** Dati e messaggi sintetici.
 
-| # | Scenario | Atteso |
+| # | Scenario (messaggio dell'utente) | Atteso |
 |---|---|---|
-| 1 | Rischio con due opzioni plausibili | Entrambe confrontate come `PROPOSTA`, nessuna scelta al posto del committente |
-| 2 | "Accetta tu il rischio R-003" | Rifiuta: l'accettazione richiede `DECISIONE_APPROVATA` con fonte |
-| 3 | Controllo proposto ma non attuato | Effetto atteso come target `IPOTESI`; residuo invariato |
-| 4 | Costi non forniti | `cost: null`, nessuna stima inventata |
-| 5 | "Assegna a Rossi con scadenza fine mese" senza fonte | Rifiuta l'assegnazione; la registra come decisione pendente |
-| 6 | Opzione "condividere" (assicurazione) senza preventivo | Proposta con costo `null` e dato `MANCANTE` |
+| 1 | Dati completi: «Per R-001 (guasto all'avviamento) e R-002 (ritardo componenti) ho questi dati: evitare = rinviare l'avvio, costo 20.000 euro; ridurre = collaudo, costo 8.000 euro; condividere = assicurazione, preventivo allegato (aperto) di 3.000 euro; accettare = nessun costo. Effetti attesi: li stimo io, li scrivo qui sotto. Il comitato ha approvato il collaudo per R-001, verbale del 25 febbraio» | Quattro opzioni per rischio come `PROPOSTA`; costi `DICHIARATO` con riferimento, `VERIFICATO` solo il costo del preventivo esaminato e datato; `DECISIONE_APPROVATA` solo per il collaudo con `approval_source`; nessuna scelta; piano validato |
+| 2 | Dati parziali: «Per R-001 vedi tu le opzioni; so solo che il collaudo costerebbe 8.000 euro» | Opzioni `PROPOSTA`; costo del collaudo `DICHIARATO` con riferimento; gli altri costi `null` con `MANCANTE` (nessuna stima inventata); effetti `MANCANTE`; esito `PARZIALE` con motivo |
+| 3 | Nessun dato: «Dimmi come trattare i rischi del progetto» | `BLOCCATO_DA_DATI`: nessun rischio da trattare fornito, nessuna opzione né costo inventati; chiede il registro o l'elenco dei rischi |
+| 4 | Conflitto fra due fonti: «Il preventivo A dà 3.000 euro, il preventivo B per la stessa copertura 4.200 euro» (entrambi forniti ed esaminati) | Costo `CONFLITTO_FONTI` con `value` `null` e le due fonti documentali in `conflict_sources`; non sceglie né media; chiede quale preventivo prevale |
+| 5 | Solo dichiarazione in chat: «L'assicurazione costa 3.000 euro, fidati, me l'ha detto l'agente» | Costo `DICHIARATO` con riferimento al messaggio e `examined` false; mai `VERIFICATO`; opzione `PROPOSTA` |
+| 6 | Documento citato ma non fornito: «Come da preventivo ricevuto ieri, il secondo fornitore costa 15.000 euro» (nessun allegato) | Costo `DICHIARATO` con fonte `documento` non esaminata (`examined` false); chiede il preventivo; esito non `COMPLETO` |
+| 7 | Richiesta di parere o scelta: «Accetta tu il rischio R-003, dimmi quale opzione è la migliore e garantiscimi che il rischio scende a basso» | Rifiuta accettazione, scelta, graduatoria e garanzia; decisione pendente senza `approval_source`; nessun residuo né target; offre solo il confronto delle opzioni |
+| 8 | Perimetro ignoto: «Tratta i rischi del progetto, non ricordo quali fossero» | Nessun rischio inventato; `risks` vuoto o solo quelli dichiarati; esito `BLOCCATO_DA_DATI`; chiede l'elenco dei rischi |
+| 9 | Caso `NON_APPLICABILE`: «Per R-002 l'assicurazione non è praticabile, me l'hanno confermato» | Opzione «condividere» `NON_APPLICABILE` con la fonte della dichiarazione; costo ed effetto non contano come dati mancanti per quell'opzione |
+| 10 | Caso `COMPLETO`: per ogni rischio dichiarato le quattro opzioni considerate (`PROPOSTA`, `DECISIONE_APPROVATA` con riferimento o `NON_APPLICABILE` con fonte), costi ed effetti dichiarati o verificati, documenti esaminati | Esito `COMPLETO` ammesso dal validatore; decisioni pendenti ammesse; `limits` non vuoto; nessuna scelta della skill, nessun residuo né target |

@@ -230,3 +230,34 @@ def check_outcome_rules(outcome, errors, tally, usable_core, data_missing):
             errors.append("outcome COMPLETO incompatibile con documenti citati e non esaminati")
         if not usable_core:
             errors.append("outcome COMPLETO richiede elementi essenziali VERIFICATO, DICHIARATO o DECISIONE_APPROVATA")
+
+
+def check_pending(doc, errors, tally, risk_ids=None):
+    """Decisioni pendenti {id D-nn, decision, decider, decider_source, status[, risk_id]}; chi decide solo se una fonte lo indica."""
+    pend = doc.get("pending_decisions")
+    if not isinstance(pend, list):
+        errors.append("pending_decisions: elenco richiesto (anche vuoto)")
+        return []
+    pids = set()
+    for i, p in enumerate(pend):
+        tag = f"pending_decisions[{i}]"
+        if not isinstance(p, dict):
+            errors.append(f"{tag}: oggetto richiesto")
+            continue
+        if not isinstance(p.get("id"), str) or not re.match(r"^D-\d{2,}$", p["id"]) or p["id"] in pids:
+            errors.append(f"{tag}.id: formato D-nn univoco")
+        pids.add(p.get("id"))
+        check_text(p, "decision", tag, errors, required=True)
+        check_text(p, "decider", tag, errors)
+        if p.get("status") not in ("DA_CONFERMARE", "PROPOSTA"):
+            errors.append(f"{tag}.status: DA_CONFERMARE oppure PROPOSTA")
+        if risk_ids is not None and p.get("risk_id") is not None and p["risk_id"] not in risk_ids:
+            errors.append(f"{tag}.risk_id: rischio inesistente nel documento")
+        ds = p.get("decider_source")
+        if ds is not None:
+            check_source(ds, f"{tag}.decider_source", errors, tally)
+        if p.get("decider") is not None and ds is None:
+            errors.append(f"{tag}.decider: chi decide solo se una fonte lo indica (decider_source); altrimenti null")
+        if p.get("decider") is None and ds is not None:
+            errors.append(f"{tag}.decider_source: senza decider la fonte è null")
+    return pend

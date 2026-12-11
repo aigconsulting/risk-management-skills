@@ -205,30 +205,7 @@ def validate(doc):
     ib_ok = ib_st in rc.SOLID and ib_full
     crit = _criteria(ctx.get("acceptance_criteria"), errors, tally, ids)
 
-    pend = doc.get("pending_decisions")
-    if not isinstance(pend, list):
-        errors.append("pending_decisions: elenco richiesto (anche vuoto)")
-        pend = []
-    pids = set()
-    for i, p in enumerate(pend):
-        tag = f"pending_decisions[{i}]"
-        if not isinstance(p, dict):
-            errors.append(f"{tag}: oggetto richiesto")
-            continue
-        if not isinstance(p.get("id"), str) or not re.match(r"^D-\d{2,}$", p["id"]) or p["id"] in pids:
-            errors.append(f"{tag}.id: formato D-nn univoco")
-        pids.add(p.get("id"))
-        rc.check_text(p, "decision", tag, errors, required=True)
-        rc.check_text(p, "decider", tag, errors)
-        if p.get("status") not in ("DA_CONFERMARE", "PROPOSTA"):
-            errors.append(f"{tag}.status: DA_CONFERMARE oppure PROPOSTA")
-        ds = p.get("decider_source")
-        if ds is not None:
-            rc.check_source(ds, f"{tag}.decider_source", errors, tally)
-        if p.get("decider") is not None and ds is None:
-            errors.append(f"{tag}.decider: chi decide solo se una fonte lo indica (decider_source); altrimenti null")
-        if p.get("decider") is None and ds is not None:
-            errors.append(f"{tag}.decider_source: senza decider la fonte è null")
+    pend = rc.check_pending(doc, errors, tally)
     qs = doc.get("questions")
     if qs is not None and (not isinstance(qs, list) or not all(rc.text(q) and not rc.placeholder(q) for q in qs)):
         errors.append("questions: elenco di testi veri (non segnaposto) oppure null")

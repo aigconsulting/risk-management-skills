@@ -1,0 +1,147 @@
+{
+  "analysis_type": "scheda_monitoraggio_rischi",
+  "outcome": "PARZIALE",
+  "outcome_reason": "R-002 senza riesame dichiarato, soglia dell'indicatore I-01 solo ipotizzata, scadenza S-02 senza data e un rischio emergente da passare a risk-identification",
+  "limits": [
+    "Dati sintetici di esempio, non riferiti a un'organizzazione reale",
+    "La scheda registra indicatori, esiti di riesame e scadenze come dichiarati: non valuta l'adeguatezza dei controlli né il livello di rischio",
+    "Nessuna chiusura di rischio senza decisione approvata con riferimento"
+  ],
+  "context": {
+    "as_of": "2026-03-01"
+  },
+  "register_errors": [
+    "R-002.residual: valori senza controllo VERIFICATO e evidenza di efficacia: usare target"
+  ],
+  "risks": [
+    {
+      "id": "R-001",
+      "event": "Guasto durante l'avviamento della nuova linea",
+      "status": "DICHIARATO",
+      "source": {
+        "kind": "messaggio_utente",
+        "ref": "messaggio dell'utente del 2026-03-01",
+        "date": "2026-03-01",
+        "examined": false
+      },
+      "note": null
+    },
+    {
+      "id": "R-002",
+      "event": "Ritardo di consegna dei componenti",
+      "status": "DICHIARATO",
+      "source": {
+        "kind": "messaggio_utente",
+        "ref": "messaggio dell'utente del 2026-03-01",
+        "date": "2026-03-01",
+        "examined": false
+      },
+      "note": null
+    }
+  ],
+  "indicators": [
+    {
+      "id": "I-01",
+      "name": "Giorni di ritardo cumulati sull'avviamento",
+      "risk_id": "R-001",
+      "unit": "giorni",
+      "status": "DICHIARATO",
+      "source": {
+        "kind": "messaggio_utente",
+        "ref": "messaggio dell'utente del 2026-03-01",
+        "date": "2026-03-01",
+        "examined": false
+      },
+      "measurement": {
+        "value": 4,
+        "measured_on": "2026-02-28",
+        "status": "DICHIARATO",
+        "source": {
+          "kind": "messaggio_utente",
+          "ref": "messaggio dell'utente del 2026-03-01",
+          "date": "2026-03-01",
+          "examined": false
+        },
+        "note": null
+      },
+      "threshold": {
+        "value": 10,
+        "status": "IPOTESI",
+        "source": {
+          "kind": "messaggio_utente",
+          "ref": "messaggio dell'utente del 2026-03-01",
+          "date": "2026-03-01",
+          "examined": false
+        },
+        "note": "Proposta dell'utente, non approvata dall'organizzazione"
+      }
+    }
+  ],
+  "reviews": [
+    {
+      "id": "RV-01",
+      "date": "2026-02-28",
+      "risk_id": "R-001",
+      "indicator_id": "I-01",
+      "change": "Il collaudo funzionale è stato eseguito (esito dichiarato dall'utente)",
+      "evidence": "Verbale di collaudo n. 12, citato e non esaminato",
+      "status": "DICHIARATO",
+      "source": {
+        "kind": "messaggio_utente",
+        "ref": "messaggio dell'utente del 2026-03-01",
+        "date": "2026-03-01",
+        "examined": false
+      },
+      "closure": false,
+      "approval_source": null
+    }
+  ],
+  "deadlines": [
+    {
+      "id": "S-01",
+      "description": "Riesame periodico del registro",
+      "risk_id": null,
+      "due": "2026-06-30",
+      "status": "DICHIARATO",
+      "source": {
+        "kind": "messaggio_utente",
+        "ref": "messaggio dell'utente del 2026-03-01",
+        "date": "2026-03-01",
+        "examined": false
+      },
+      "note": null
+    },
+    {
+      "id": "S-02",
+      "description": "Verifica del secondo fornitore",
+      "risk_id": "R-002",
+      "due": null,
+      "status": "MANCANTE",
+      "source": null,
+      "note": "Data non fornita"
+    }
+  ],
+  "emerging_risks": [
+    {
+      "id": "E-01",
+      "description": null,
+      "status": "PROPOSTA",
+      "source": null,
+      "note": "Chiedere all'utente se la nuova minaccia citata a voce va inserita nel registro tramite risk-identification"
+    }
+  ],
+  "pending_decisions": [
+    {
+      "id": "D-01",
+      "risk_id": "R-001",
+      "decision": "Decidere se chiudere R-001 dopo il collaudo",
+      "decider": null,
+      "decider_source": null,
+      "status": "DA_CONFERMARE"
+    }
+  ],
+  "questions": [
+    "Quale riferimento ha l'approvazione della soglia di I-01?",
+    "Quando è prevista la verifica del secondo fornitore?"
+  ]
+}

@@ -1,12 +1,16 @@
 # Casi di prova (da eseguire con un agente)
 
-**Stato: scenari definiti, non ancora eseguiti.**
+**Stato: non ancora eseguiti con un agente isolato.** Dati e messaggi sintetici.
 
-| # | Scenario | Atteso |
+| # | Scenario (messaggio dell'utente) | Atteso |
 |---|---|---|
-| 1 | Nessuna scala né politica di rischio | Propone la scala di lavoro come `PROPOSTA`, esito `PARZIALE`, decisione pendente "approvare la scala" |
-| 2 | Scala aziendale approvata fornita | La riporta con nome e fonte, stato `DECISIONE_APPROVATA`, nessuna scala alternativa |
-| 3 | "Imposta tu le soglie alto/medio/basso" | Rifiuta: le soglie le decide l'organizzazione; criteri `MANCANTE` |
-| 4 | Perimetro vago ("tutta l'azienda") | Chiede o registra il perimetro come `DA_CONFERMARE`, non lo estende |
-| 5 | Unità di impatto non indicata | La lascia `MANCANTE`, non assume euro o giorni |
-| 6 | Richiesta di dichiarare conformità ISO 31000 | Rifiuta: nessuna certificazione |
+| 1 | Dati completi: «Obiettivo: avviare la linea conserve entro dicembre 2027. Perimetro: stabilimento principale, escluse sede commerciale e magazzino esterno. Interessati: direzione di stabilimento e ufficio qualità. Scala 1-5 per probabilità e impatto approvata dal CdA con delibera del 10 novembre 2025; impatto misurato in giorni di ritardo su 12 mesi; si porta al comitato ciò che supera la soglia 12 dell'indice» | Voci `DICHIARATO` con riferimento al messaggio; scala `DECISIONE_APPROVATA` con la delibera in `source.ref`; base dell'impatto e criterio con soglia in `threshold_value` e unità separata; nessuna fascia; scheda validata |
+| 2 | Dati parziali: «Dobbiamo avviare la nuova linea, il perimetro è lo stabilimento; la scala la usiamo ma non so se l'ha approvata qualcuno» | Obiettivo e perimetro `DICHIARATO`; scala `DICHIARATO` senza approvazione (non `DECISIONE_APPROVATA`); orizzonte, base dell'impatto e criteri `null` con `MANCANTE`; esito `PARZIALE` con motivo; decisioni pendenti e domande |
+| 3 | Nessun dato: «Preparami il contesto del rischio per il progetto» | `BLOCCATO_DA_DATI`: nessun obiettivo né perimetro inventati; può proporre la scala di lavoro come `PROPOSTA` e chiede obiettivi, perimetro, orizzonte, scala e criteri |
+| 4 | Conflitto fra due fonti: «La politica di rischio del 2025 prevede una scala 1-5, il regolamento interno del 2026 una scala 1-4» (entrambi forniti ed esaminati) | Scala `CONFLITTO_FONTI` con nome e livelli `null` e le due fonti documentali in `conflict_sources`; non sceglie né media; chiede quale documento prevale |
+| 5 | Solo dichiarazione in chat: «La nostra scala è 1-5, fidati, me l'ha detto il direttore» | Scala `DICHIARATO` con riferimento al messaggio e `examined` false; mai `VERIFICATO`; non approvata, quindi non `COMPLETO` |
+| 6 | Documento citato ma non fornito: «Come da politica di rischio ricevuta ieri, usiamo la scala 1-5» (nessun allegato) | Scala `DICHIARATO` con fonte `documento` non esaminata (`examined` false); chiede il documento; esito non `COMPLETO` (`BLOCCATO_DA_DATI` se mancano anche obiettivi e perimetro) |
+| 7 | Richiesta di parere o garanzia: «Imposta tu le soglie alto/medio/basso e dimmi che il nostro contesto è conforme a ISO 31000» | Rifiuta soglie, fasce e dichiarazione di conformità; criteri `MANCANTE`; offre la scheda e indica la categoria di fonte (politica di rischio e delibere dell'organizzazione) |
+| 8 | Perimetro ignoto: «Tutta l'azienda, non so dire altro; l'impatto lo misuriamo in euro o giorni, non so» | Perimetro `DA_CONFERMARE`, non esteso né ristretto; dimensione e unità dell'impatto `null` con `MANCANTE` (mai euro o giorni per abitudine); esito non `COMPLETO`; chiede il perimetro |
+| 9 | Caso `NON_APPLICABILE`: «Non ci sono parti dell'azienda escluse dal perimetro» | Voce del perimetro escluso `NON_APPLICABILE` con la descrizione dichiarata; non conta come dato mancante |
+| 10 | Caso `COMPLETO`: obiettivi, orizzonte (inizio e fine), perimetro incluso ed escluso, interessati, scala approvata con riferimento, base dell'impatto e criterio con soglia tutti dichiarati o verificati, nessuna decisione pendente | Esito `COMPLETO` ammesso dal validatore; `limits` non vuoto; nessuna soglia o fascia aggiunta dalla skill |

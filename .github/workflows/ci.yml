@@ -13,6 +13,14 @@ jobs:
       - run: python3 -m unittest discover -s tests -v
       - name: Validazione del registro di esempio
         run: python3 scripts/validate_register.py risk-assessment/references/example-register.json
+      - name: Validazione della scheda di esempio (contesto)
+        run: python3 scripts/validate_risk_context.py risk-context-designer/references/example-context.json
+      - name: Validazione dell'elenco di esempio (identificazione)
+        run: python3 scripts/validate_risk_identification.py risk-identification/references/example-identification.json
+      - name: Validazione del piano di esempio (trattamento)
+        run: python3 scripts/validate_risk_treatment.py risk-treatment-planner/references/example-treatment.json
+      - name: Validazione della scheda di esempio (monitoraggio)
+        run: python3 scripts/validate_risk_monitoring.py risk-monitoring-reviewer/references/example-monitoring.json
       - name: Vocabolario di stati (skills-core, commit fissato)
         uses: actions/checkout@v4
         with:

@@ -1,0 +1,97 @@
+{
+  "analysis_type": "scheda_contesto_rischio",
+  "outcome": "PARZIALE",
+  "outcome_reason": "Scala dichiarata ma senza riferimento di approvazione, criteri di accettabilità MANCANTI, base dell'impatto non definita e decisioni pendenti",
+  "limits": [
+    "Dati sintetici di esempio, non riferiti a un'organizzazione reale",
+    "La scheda registra contesto e scala come dichiarati: non li valuta né li approva",
+    "Nessuna soglia, fascia o livello di rischio proposti dalla skill"
+  ],
+  "context": {
+    "as_of": "2026-03-01",
+    "organization": "Impresa conserviera demo (dato sintetico)",
+    "time_horizon": {
+      "start": "2026-03",
+      "end": "2027-12",
+      "status": "DICHIARATO",
+      "source": {"kind": "messaggio_utente", "ref": "messaggio dell'utente del 2026-03-01", "date": "2026-03-01", "examined": false},
+      "note": null
+    },
+    "objectives": [
+      {
+        "id": "O-01",
+        "description": "Avviare la nuova linea conserve nel periodo concordato",
+        "status": "DICHIARATO",
+        "source": {"kind": "messaggio_utente", "ref": "messaggio dell'utente del 2026-03-01", "date": "2026-03-01", "examined": false},
+        "note": null
+      }
+    ],
+    "scope": {
+      "included": [
+        {
+          "id": "S-01",
+          "description": "Stabilimento principale e nuova linea conserve",
+          "status": "DICHIARATO",
+          "source": {"kind": "messaggio_utente", "ref": "messaggio dell'utente del 2026-03-01", "date": "2026-03-01", "examined": false},
+          "note": null
+        }
+      ],
+      "excluded": [
+        {
+          "id": "X-01",
+          "description": "Sede commerciale",
+          "status": "DICHIARATO",
+          "source": {"kind": "messaggio_utente", "ref": "messaggio dell'utente del 2026-03-01", "date": "2026-03-01", "examined": false},
+          "note": null
+        }
+      ]
+    },
+    "stakeholders": [
+      {
+        "id": "P-01",
+        "description": "Direzione di stabilimento",
+        "status": "DICHIARATO",
+        "source": {"kind": "messaggio_utente", "ref": "messaggio dell'utente del 2026-03-01", "date": "2026-03-01", "examined": false},
+        "note": null
+      }
+    ],
+    "constraints": [],
+    "scale": {
+      "name": "Scala aziendale demo 1-5",
+      "version": null,
+      "probability": [1, 2, 3, 4, 5],
+      "impact": [1, 2, 3, 4, 5],
+      "status": "DICHIARATO",
+      "source": {"kind": "messaggio_utente", "ref": "messaggio dell'utente del 2026-03-01", "date": "2026-03-01", "examined": false},
+      "note": "L'utente la dice in uso ma non cita la delibera di approvazione"
+    },
+    "impact_basis": {
+      "dimension": null,
+      "unit": null,
+      "reference_period": null,
+      "reference_period_unit": null,
+      "status": "MANCANTE",
+      "source": null,
+      "note": null
+    },
+    "acceptance_criteria": [
+      {
+        "id": "C-01",
+        "description": "Criteri di accettabilità del rischio non forniti",
+        "threshold_value": null,
+        "threshold_unit": null,
+        "status": "MANCANTE",
+        "source": null,
+        "note": null
+      }
+    ]
+  },
+  "pending_decisions": [
+    {"id": "D-01", "decision": "Approvare la scala di probabilità e impatto", "decider": null, "decider_source": null, "status": "DA_CONFERMARE"},
+    {"id": "D-02", "decision": "Fornire e approvare i criteri di accettabilità", "decider": null, "decider_source": null, "status": "DA_CONFERMARE"}
+  ],
+  "questions": [
+    "Esiste una delibera o un documento di approvazione della scala? Qual è il suo riferimento?",
+    "In quale unità e su quale periodo di riferimento si misura l'impatto (tempo, costo, qualità)?"
+  ]
+}

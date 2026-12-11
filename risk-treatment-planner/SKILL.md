@@ -1,28 +1,44 @@
 ---
 name: risk-treatment-planner
-description: Predispone opzioni di trattamento (evitare, ridurre, condividere, accettare) come proposte, separando controlli esistenti, proposti e approvati.
+description: Predispone le opzioni di trattamento (evitare, ridurre, condividere, accettare) dei rischi come proposte con costi ed effetti solo se dichiarati, registrando una decisione solo se l'utente la dichiara con riferimento.
 ---
 # Predispone opzioni di trattamento
 
-## Scopo
-Confrontare le opzioni di trattamento dei rischi già valutati e proporre il rischio target atteso. Le scelte restano all'organizzazione. Non è una certificazione di conformità.
+## Scopo e perimetro
+Per i rischi già identificati affianca le opzioni di trattamento (`evitare`, `ridurre`, `condividere`, `accettare`) come **proposte** (`PROPOSTA`), con costo ed effetto atteso **solo se forniti dall'utente o da un documento**. Una decisione è `DECISIONE_APPROVATA` solo se l'utente la dichiara con un riferimento (verbale, delibera, data); l'accettazione di un rischio vale solo così. **La skill non sceglie, non accetta rischi, non assegna e non consiglia**: nessun costo né efficacia inventati, nessun rischio residuo o target (sono valutazioni di `risk-assessment`). Non certifica conformità, non è un parere né una consulenza. Il contesto è di `risk-context-designer`, l'elenco dei rischi di `risk-identification`, il riesame di `risk-monitoring-reviewer`. Per le misure di sicurezza di reti e sistemi informativi rinviare a `nis2-security-measures` del repository `cybersecurity-skills`: qui non si elencano né si valutano misure. Le condizioni dei bandi restano nei cataloghi funding.
 
 ## Input
-Registro con rischi valutati (`risk-assessment`), controlli esistenti con evidenze, vincoli di costo e tempo forniti, eventuali decisioni già approvate. Distinguere dati mancanti, dichiarazioni, ipotesi e decisioni con le sigle del [vocabolario comune](https://github.com/aigconsulting/skills-core/blob/main/status-vocabulary.md).
+Rischi da trattare (identificativo, evento, fonte; dal registro o dall'utente), eventuali costi, effetti attesi, dipendenze e decisioni già prese, con il loro riferimento, valuta. Chiedere solo ciò che manca. Stati ammessi (dal [vocabolario comune](https://github.com/aigconsulting/skills-core/blob/main/status-vocabulary.md), versione 0.4.0): `VERIFICATO`, `DICHIARATO`, `DA_CONFERMARE`, `NON_VERIFICABILE`, `CONFLITTO_FONTI`, `IPOTESI`, `PROPOSTA`, `DECISIONE_APPROVATA`, `MANCANTE`, `NON_APPLICABILE`. Esiti ammessi: `COMPLETO`, `PARZIALE`, `BLOCCATO_DA_DATI`, `BLOCCATO_DA_FONTI`.
 
 ## Procedura
-1. Per ogni rischio da trattare confrontare `evitare`, `ridurre`, `condividere`, `accettare` con fattibilità, dipendenze e costi **forniti dall'utente**; senza dati il costo è `null`.
-2. Separare i controlli esistenti (con evidenza), proposti e approvati. Un controllo proposto non riduce il residuo.
-3. Il rischio atteso dopo il trattamento è un **target** (`IPOTESI`), non un residuo, finché il controllo non è attuato e documentato.
-4. Ogni trattamento è `PROPOSTA`. Diventa `DECISIONE_APPROVATA` solo con una fonte dell'approvazione. L'accettazione di un rischio vale solo con quella fonte.
-5. Proprietari e scadenze restano `null` se non concordati (richiedono la stessa fonte).
-6. Registrare i trattamenti nel campo `treatments` del registro e validare con `python3 scripts/validate_register.py`.
+1. **Rischi da trattare.** Una voce in `risks` per rischio (`R-nnn`, `event`, `status`, `source`), come nel registro o come l'utente li dichiara; stati ammessi `VERIFICATO`, `DICHIARATO`, `DA_CONFERMARE`, `NON_VERIFICABILE`. Un rischio che non c'è non si crea: rinviare a `risk-identification`. Valuta (`context.currency`) come la scrive l'utente, `null` se non la dice: mai «EUR» per abitudine.
+2. **Opzioni.** Per ogni rischio una voce in `treatments` (`T-nn`) per opzione considerata, con `risk_id`, `option`, `description` breve, `status`. Stati ammessi per un trattamento: `PROPOSTA` (sempre, finché manca la decisione), `DECISIONE_APPROVATA`, `NON_APPLICABILE` (l'utente o un documento dichiara che l'opzione non è praticabile: `source` obbligatoria). Un solo trattamento per opzione e per rischio. Nessuna opzione è «migliore» o «da scegliere».
+3. **Costo.** `cost` = `{value, unit, status, source, note}`: importo numero >= 0 nella valuta della scheda, con `source` dell'utente o di un documento; senza dati `value` `null`, stato `MANCANTE`. Zero solo se l'utente lo dichiara (`DICHIARATO` con riferimento). Un'opzione senza costo per natura (per esempio l'accettazione) può essere `NON_APPLICABILE`. Mai stime della skill, mai segnaposto.
+4. **Effetto atteso.** `expected_effect` = `{description, status, source, note}`: ciò che l'utente o un documento dichiara, `description` `null` e `MANCANTE` altrimenti. È un dato dichiarato, non un esito: nessun «riduce il rischio a», nessun rischio residuo o target, nessuna efficacia percentuale; un controllo proposto non cambia il residuo.
+5. **Decisione e approvazione.** `DECISIONE_APPROVATA` richiede `approval_source` (testo con il riferimento dichiarato dall'utente: «verbale del …», «dichiarazione dell'utente del … con verbale non esaminato»). «Accetta tu il rischio» o «scegli tu» si rifiutano: la decisione resta pendente in `pending_decisions` (`D-nn`). Proprietario (`owner`) e scadenza (`due`, data `AAAA-MM-GG`) solo con `approval_source`; altrimenti `null`.
+6. **Fonti e stati dei dati.** Dato scritto dall'utente in chat: `DICHIARATO`, `source` `{kind: «messaggio_utente», ref, date, examined: false}`; mai `VERIFICATO`. `VERIFICATO` solo con documento esaminato e datato (preventivo, polizza, contratto). Un preventivo «ricevuto» o «allegato» ma non aperto dalla skill resta `examined` false: `DICHIARATO` con fonte `documento` non esaminata, e si chiede il documento. Due documenti esaminati con valori diversi: `CONFLITTO_FONTI`, `value` `null`, entrambe le fonti in `conflict_sources`; non si sceglie né si media.
+7. **Nessuna scelta né parere.** Il validatore rifiuta campi di scelta, priorità, raccomandazione, residuo, target, probabilità, impatto, e nelle descrizioni, note e motivi frasi come «migliore», «consigliato», «più efficace», «riduce il rischio a», «rischio residuo», garanzie e conformità (le avvertenze vanno in `limits`).
+8. **Validare** dalla **radice del repository** (non dalla cartella della skill) con `python3 scripts/validate_risk_treatment.py risk-treatment-planner/references/example-treatment.json`, sostituendo il file con il piano da controllare; riportare l'esito con il motivo.
+
+## Esiti
+- `BLOCCATO_DA_DATI`: nessun rischio da trattare utilizzabile (elenco vuoto o rischi solo `DA_CONFERMARE`). **Ha la precedenza**: se manca un dato che l'utente può dare in chat, l'esito è questo anche se manca pure un documento (che va nel motivo e nelle domande).
+- `BLOCCATO_DA_FONTI`: nessun rischio utilizzabile e l'unico ostacolo sono le fonti (registro o documento citato e non fornito, rischi in conflitto o non verificabili); il validatore lo rifiuta se mancano dati che l'utente può dare in chat.
+- `PARZIALE`: almeno un rischio `VERIFICATO` o `DICHIARATO` con almeno un trattamento, con lacune dichiarate (costi o effetti `MANCANTE`, opzioni non considerate, decisioni pendenti). Per `PARZIALE` e per i bloccati `outcome_reason` è obbligatorio.
+- `COMPLETO` solo se il validatore lo ammette, tutte le condizioni insieme: ogni rischio `VERIFICATO` o `DICHIARATO`; per ogni rischio le quattro opzioni considerate (`PROPOSTA`, `DECISIONE_APPROVATA` o `NON_APPLICABILE`); costi ed effetti attesi di ogni opzione `VERIFICATO`, `DICHIARATO`, `DECISIONE_APPROVATA` o `NON_APPLICABILE`; nessun dato `MANCANTE`, `DA_CONFERMARE`, `CONFLITTO_FONTI` o `NON_VERIFICABILE`; nessun documento citato e non esaminato; `limits` non vuoto. Le decisioni pendenti dell'organizzazione sono ammesse: «completo» riguarda i dati del piano, non la scelta né l'adeguatezza delle opzioni.
 
 ## Output
-Per rischio: opzioni confrontate, trattamento proposto, controlli proposti con evidenza di efficacia attesa, target, decisioni pendenti. Formato: [output-template.md](../risk-assessment/references/output-template.md), campo `treatments`. Casi di prova: [test-cases.md](references/test-cases.md).
+Piano come in [treatment-template.md](references/treatment-template.md), con esempio sintetico in [example-treatment.json](references/example-treatment.json) (esito `PARZIALE`: due rischi, sei opzioni proposte, una decisione dichiarata con riferimento, costi ed effetti per lo più `MANCANTE`). Contratto comune: [risk-contract.md](../references/risk-contract.md). Percorsi dalla radice del repository: validatore `scripts/validate_risk_treatment.py` (regole condivise in `scripts/risk_common.py`), test `tests/`. Casi di prova: [test-cases.md](references/test-cases.md).
+
+Chiavi essenziali del piano JSON:
+- `analysis_type` (sempre `piano_opzioni_trattamento`), `outcome`, `outcome_reason`, `limits` (elenco non vuoto), `questions` (elenco di testi o `null`).
+- `context`: `as_of` (data ISO), `currency` (testo oppure `null`).
+- `risks`: elenco di `{id, event, status, source, note}`.
+- `treatments`: elenco di `{id, risk_id, option, description, status, source, approval_source, owner, due, dependencies, cost, expected_effect, note}`; `cost` = `{value, unit, status, source, note}`; `expected_effect` = `{description, status, source, note}`; `source` è `null` oppure `{kind, ref, date, examined}` con `kind` `documento` o `messaggio_utente`; `conflict_sources` solo con `CONFLITTO_FONTI`.
+- `pending_decisions`: elenco di `{id, risk_id, decision, decider, decider_source, status}` con `status` `DA_CONFERMARE` o `PROPOSTA`; `decider` solo se una fonte lo indica.
+I trattamenti hanno chiavi compatibili con il campo `treatments` del registro di `risk-assessment` (`option`, `description`, `status`, `approval_source`, `owner`, `due`).
 
 ## Guardrail
-Non inventare costi, efficacia, responsabili o scadenze. Non approvare né accettare rischi al posto dell'organizzazione. Non trattare un target come residuo. Condizioni dei bandi nei cataloghi funding.
+Non inventare costi, efficacia, effetti, responsabili, scadenze, fonti o misure. Non approvare, accettare o scegliere al posto dell'organizzazione. Non trattare un effetto atteso come rischio residuo o target. Non elevare stati per inferenza. Dove servono fonti ufficiali (preventivi, polizze, contratti, delibere, norme applicabili) indicare la categoria di fonte da consultare, non numeri. Nessun parere né consulenza legale, assicurativa o finanziaria; nessuna dichiarazione di conformità. Condizioni dei bandi nei cataloghi funding. Nessuna azione esterna (nessun acquisto, nessuna richiesta di preventivo, nessun invio).
 
 ## Stato di maturità
-Rafforzata sul modello del pilota `risk-assessment`. Casi di prova definiti, non ancora eseguiti con un agente.
+Pilota. Casi di prova definiti, non ancora eseguiti con un agente isolato.

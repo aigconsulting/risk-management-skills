@@ -1,0 +1,234 @@
+{
+  "analysis_type": "piano_opzioni_trattamento",
+  "outcome": "PARZIALE",
+  "outcome_reason": "Costi ed effetti attesi MANCANTI per quasi tutte le opzioni; opzione di condivisione senza preventivo; nessuna decisione approvata se non per R-001",
+  "limits": [
+    "Dati sintetici di esempio, non riferiti a un'organizzazione reale",
+    "Le opzioni sono proposte di lavoro: la scelta, l'accettazione e l'assegnazione spettano all'organizzazione",
+    "Nessun rischio residuo o target: la valutazione è di risk-assessment"
+  ],
+  "context": {
+    "as_of": "2026-03-01",
+    "currency": "EUR"
+  },
+  "risks": [
+    {
+      "id": "R-001",
+      "event": "Guasto durante l'avviamento della nuova linea",
+      "status": "DICHIARATO",
+      "source": {
+        "kind": "messaggio_utente",
+        "ref": "messaggio dell'utente del 2026-03-01",
+        "date": "2026-03-01",
+        "examined": false
+      },
+      "note": null
+    },
+    {
+      "id": "R-002",
+      "event": "Ritardo di consegna dei componenti",
+      "status": "DICHIARATO",
+      "source": {
+        "kind": "messaggio_utente",
+        "ref": "messaggio dell'utente del 2026-03-01",
+        "date": "2026-03-01",
+        "examined": false
+      },
+      "note": null
+    }
+  ],
+  "treatments": [
+    {
+      "id": "T-01",
+      "risk_id": "R-001",
+      "option": "evitare",
+      "description": "Rinviare l'avviamento finché l'integrazione non è provata",
+      "status": "PROPOSTA",
+      "source": null,
+      "approval_source": null,
+      "owner": null,
+      "due": null,
+      "dependencies": null,
+      "cost": {
+        "value": null,
+        "unit": null,
+        "status": "MANCANTE",
+        "source": null,
+        "note": null
+      },
+      "expected_effect": {
+        "description": null,
+        "status": "MANCANTE",
+        "source": null,
+        "note": null
+      },
+      "note": null
+    },
+    {
+      "id": "T-02",
+      "risk_id": "R-001",
+      "option": "ridurre",
+      "description": "Collaudo funzionale di integrazione prima dell'avviamento",
+      "status": "DECISIONE_APPROVATA",
+      "source": {
+        "kind": "messaggio_utente",
+        "ref": "messaggio dell'utente del 2026-03-01",
+        "date": "2026-03-01",
+        "examined": false
+      },
+      "approval_source": "Verbale del comitato di progetto del 2026-02-25, citato dall'utente (verbale non esaminato)",
+      "owner": null,
+      "due": null,
+      "dependencies": [
+        "Disponibilità dell'impianto di prova"
+      ],
+      "cost": {
+        "value": 8000,
+        "unit": "EUR",
+        "status": "DICHIARATO",
+        "source": {
+          "kind": "messaggio_utente",
+          "ref": "messaggio dell'utente del 2026-03-01",
+          "date": "2026-03-01",
+          "examined": false
+        },
+        "note": null
+      },
+      "expected_effect": {
+        "description": "L'utente stima che il collaudo copra la linea A",
+        "status": "DICHIARATO",
+        "source": {
+          "kind": "messaggio_utente",
+          "ref": "messaggio dell'utente del 2026-03-01",
+          "date": "2026-03-01",
+          "examined": false
+        },
+        "note": null
+      },
+      "note": null
+    },
+    {
+      "id": "T-03",
+      "risk_id": "R-001",
+      "option": "condividere",
+      "description": "Copertura assicurativa sui guasti all'avviamento",
+      "status": "PROPOSTA",
+      "source": null,
+      "approval_source": null,
+      "owner": null,
+      "due": null,
+      "dependencies": null,
+      "cost": {
+        "value": null,
+        "unit": null,
+        "status": "MANCANTE",
+        "source": null,
+        "note": null
+      },
+      "expected_effect": {
+        "description": null,
+        "status": "MANCANTE",
+        "source": null,
+        "note": null
+      },
+      "note": null
+    },
+    {
+      "id": "T-04",
+      "risk_id": "R-001",
+      "option": "accettare",
+      "description": "Accettare il rischio senza ulteriori misure",
+      "status": "PROPOSTA",
+      "source": null,
+      "approval_source": null,
+      "owner": null,
+      "due": null,
+      "dependencies": null,
+      "cost": {
+        "value": null,
+        "unit": null,
+        "status": "MANCANTE",
+        "source": null,
+        "note": null
+      },
+      "expected_effect": {
+        "description": null,
+        "status": "MANCANTE",
+        "source": null,
+        "note": null
+      },
+      "note": null
+    },
+    {
+      "id": "T-05",
+      "risk_id": "R-002",
+      "option": "ridurre",
+      "description": "Qualificare un secondo fornitore di componenti",
+      "status": "PROPOSTA",
+      "source": {
+        "kind": "messaggio_utente",
+        "ref": "messaggio dell'utente del 2026-03-01",
+        "date": "2026-03-01",
+        "examined": false
+      },
+      "approval_source": null,
+      "owner": null,
+      "due": null,
+      "dependencies": null,
+      "cost": {
+        "value": null,
+        "unit": null,
+        "status": "MANCANTE",
+        "source": null,
+        "note": "Nessun preventivo fornito"
+      },
+      "expected_effect": {
+        "description": null,
+        "status": "MANCANTE",
+        "source": null,
+        "note": null
+      },
+      "note": null
+    },
+    {
+      "id": "T-06",
+      "risk_id": "R-002",
+      "option": "condividere",
+      "description": "Clausole di penale o assicurazione sulla fornitura",
+      "status": "PROPOSTA",
+      "source": null,
+      "approval_source": null,
+      "owner": null,
+      "due": null,
+      "dependencies": null,
+      "cost": {
+        "value": null,
+        "unit": null,
+        "status": "MANCANTE",
+        "source": null,
+        "note": null
+      },
+      "expected_effect": {
+        "description": null,
+        "status": "MANCANTE",
+        "source": null,
+        "note": null
+      },
+      "note": "Nessun preventivo fornito"
+    }
+  ],
+  "pending_decisions": [
+    {
+      "id": "D-01",
+      "risk_id": "R-002",
+      "decision": "Scegliere l'opzione di trattamento per R-002",
+      "decider": null,
+      "decider_source": null,
+      "status": "DA_CONFERMARE"
+    }
+  ],
+  "questions": [
+    "Esiste un preventivo per l'assicurazione o per il secondo fornitore?",
+    "Chi decide il trattamento di R-002 e con quale riferimento?"
+  ]
+}

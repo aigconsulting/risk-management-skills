@@ -21,10 +21,18 @@ Obiettivi e orizzonte, perimetro, interessati, vincoli, eventuale scala o politi
 8. **Validare** dalla **radice del repository** (non dalla cartella della skill) con `python3 scripts/validate_risk_context.py risk-context-designer/references/example-context.json`, sostituendo il file con la scheda da controllare; riportare l'esito con il motivo.
 
 ## Esiti
-- `BLOCCATO_DA_DATI`: nessun obiettivo né perimetro incluso dichiarato o verificato (elenchi vuoti, `MANCANTE`, `DA_CONFERMARE`). **Ha la precedenza**: se manca un dato che l'utente può dare in chat, l'esito è questo anche se manca pure un documento (che va nel motivo e nelle domande).
-- `BLOCCATO_DA_FONTI`: nessun obiettivo né perimetro utilizzabile e l'unico ostacolo sono le fonti (documento non fornito o non esaminabile, dati in conflitto o non verificabili); il validatore lo rifiuta se mancano dati che l'utente può dare in chat.
-- `PARZIALE`: almeno un obiettivo o un perimetro incluso `VERIFICATO`, `DICHIARATO` o `DECISIONE_APPROVATA`, con lacune dichiarate (scala non approvata, criteri o base dell'impatto `MANCANTE`, decisioni pendenti). Per `PARZIALE` e per i bloccati `outcome_reason` è obbligatorio.
-- `COMPLETO` solo se il validatore lo ammette, tutte le condizioni insieme: obiettivi, perimetro incluso, interessati e orizzonte (inizio e fine) dichiarati o verificati; perimetro escluso dichiarato o `NON_APPLICABILE`; scala `DECISIONE_APPROVATA` con livelli noti; base dell'impatto completa; almeno un criterio di accettabilità dichiarato o verificato; nessuna voce `MANCANTE`, `DA_CONFERMARE`, `CONFLITTO_FONTI` o `NON_VERIFICABILE`; nessun documento citato e non esaminato; nessuna decisione pendente; `limits` non vuoto. «Completo» riguarda i dati del contesto, non la qualità delle scelte.
+Regole uniche del catalogo (le stesse in tutte le skill e nel [contratto comune](../references/risk-contract.md)); cosa sono «risultato» e «dati essenziali» per questa skill è detto nella sezione seguente. Si applicano in quest'ordine di precedenza:
+1. `BLOCCATO_DA_DATI`: nessun risultato della skill si può produrre perché mancano dati che l'utente può dare in chat. **Ha la precedenza** sugli altri esiti: se manca anche un documento, va nel motivo e nelle domande.
+2. `BLOCCATO_DA_FONTI`: nessun risultato si può produrre e l'unico ostacolo sono le fonti: un dato essenziale nel suo insieme è `CONFLITTO_FONTI` (o `NON_VERIFICABILE`), oppure la fonte necessaria è citata ma inaccessibile o non fornita.
+3. `PARZIALE`: almeno un risultato è prodotto, ma restano dati essenziali mancanti, da confermare, non esaminati (anche `DICHIARATO`: una dichiarazione in chat non è un documento esaminato), in conflitto, non verificabili, `IPOTESI` o `PROPOSTA`, oppure una lacuna propria della skill.
+4. `COMPLETO`: solo se tutti i dati essenziali sono `VERIFICATO`, `DECISIONE_APPROVATA` con riferimento o `NON_APPLICABILE` dichiarato con fonte, e non resta nessuna lacuna aperta. «Completo» riguarda i dati della scheda, non la qualità delle scelte né l'assenza di altri rischi.
+
+Per ogni esito diverso da `COMPLETO` `outcome_reason` è obbligatorio; `limits` è sempre un elenco non vuoto; `questions` ha al massimo 3 domande, le più bloccanti. Il validatore rifiuta un esito bloccato quando c'è almeno un risultato (è `PARZIALE`), un `PARZIALE` senza lacune (è `COMPLETO`) e un `COMPLETO` con lacune, che elenca.
+
+## Risultato e dati essenziali
+- **Risultato**: almeno un obiettivo o un perimetro incluso `VERIFICATO`, `DICHIARATO` o `DECISIONE_APPROVATA`.
+- **Dati dell'utente** (precedenza di `BLOCCATO_DA_DATI`): obiettivi e perimetro incluso.
+- **Dati essenziali**: ogni voce del contesto (obiettivi, perimetro, interessati, vincoli), orizzonte, scala, base dell'impatto, criteri. **Lacune proprie**: nessun interessato, perimetro escluso non dichiarato (né `NON_APPLICABILE`), orizzonte senza inizio o fine, scala non `DECISIONE_APPROVATA` con livelli, base dell'impatto incompleta, nessun criterio, decisioni pendenti.
 
 ## Output
 Scheda come in [context-template.md](references/context-template.md), con esempio sintetico in [example-context.json](references/example-context.json) (esito `PARZIALE`: scala dichiarata senza approvazione, criteri e base dell'impatto `MANCANTE`). Contratto comune: [risk-contract.md](../references/risk-contract.md). Percorsi dalla radice del repository: validatore `scripts/validate_risk_context.py` (regole condivise in `scripts/risk_common.py`), test `tests/`. Casi di prova: [test-cases.md](references/test-cases.md).

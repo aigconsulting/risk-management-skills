@@ -19,6 +19,20 @@ def sample():
     return copy.deepcopy(json.loads(EXAMPLE.read_text(encoding="utf-8")))
 
 
+def verify_all(node, doc=None):
+    """Porta a VERIFICATO (documento esaminato e datato) ogni voce DICHIARATO: COMPLETO non ammette dichiarazioni non esaminate."""
+    doc = doc or DOC_B
+    if isinstance(node, dict):
+        if node.get("status") == "DICHIARATO" and isinstance(node.get("source"), dict):
+            node["status"] = "VERIFICATO"; node["source"] = copy.deepcopy(doc)
+        for v in node.values():
+            verify_all(v, doc)
+    elif isinstance(node, list):
+        for v in node:
+            verify_all(v, doc)
+    return node
+
+
 def tr(doc, tid):
     return next(t for t in doc["treatments"] if t["id"] == tid)
 
@@ -29,8 +43,8 @@ def complete():
         t["cost"] = {"value": 1000, "unit": "EUR", "status": "DICHIARATO", "source": copy.deepcopy(MSG), "note": None}
         t["expected_effect"] = {"description": "Effetto atteso dichiarato dall'utente", "status": "DICHIARATO",
                                 "source": copy.deepcopy(MSG), "note": None}
-    d["treatments"][0]["cost"].update(value=None, unit=None, status="NON_APPLICABILE", source=None)
-    d["treatments"][3]["cost"].update(value=None, unit=None, status="NON_APPLICABILE", source=None)
+    d["treatments"][0]["cost"].update(value=None, unit=None, status="NON_APPLICABILE", source=copy.deepcopy(MSG))
+    d["treatments"][3]["cost"].update(value=None, unit=None, status="NON_APPLICABILE", source=copy.deepcopy(MSG))
     # R-002: le quattro opzioni
     base = tr(d, "T-05")
     d["treatments"] = [t for t in d["treatments"] if t["risk_id"] == "R-001"]
@@ -41,6 +55,7 @@ def complete():
         t["expected_effect"] = {"description": "Effetto atteso dichiarato dall'utente", "status": "DICHIARATO", "source": copy.deepcopy(MSG), "note": None}
         d["treatments"].append(t)
     d["outcome"] = "COMPLETO"; d["outcome_reason"] = None
+    verify_all(d)
     return d
 
 
@@ -211,27 +226,28 @@ class ValidateTreatment(unittest.TestCase):
 
     def test_complete_requires_everything(self):
         a = complete(); a["treatments"] = [t for t in a["treatments"] if t["option"] != "evitare"]
-        self.bad(a, "le quattro opzioni")
+        self.bad(a, "opzioni non considerate per R-001")
         a = complete(); tr(a, "T-05")["cost"].update(value=None, unit=None, status="MANCANTE", source=None)
-        self.bad(a, "MANCANTE")
-        self.bad(a, "costi o effetti attesi")
+        self.bad(a, "cost (MANCANTE)")
         a = complete(); tr(a, "T-05")["expected_effect"].update(description=None, status="MANCANTE", source=None)
-        self.bad(a, "costi o effetti attesi")
+        self.bad(a, "expected_effect (MANCANTE)")
         a = complete(); a["risks"][1]["status"] = "DA_CONFERMARE"
-        self.bad(a, "non è VERIFICATO, DICHIARATO")
+        self.bad(a, "rischio R-002 non utilizzabile")
         a = complete(); tr(a, "T-05")["cost"]["source"] = copy.deepcopy(DOC_UNEXAMINED)
-        self.bad(a, "documenti citati e non esaminati")
+        self.bad(a, "documento citato e non esaminato")
+        a = complete(); tr(a, "T-05")["cost"].update(status="DICHIARATO", source=copy.deepcopy(MSG))
+        self.bad(a, "cost (DICHIARATO)")
 
     def test_blocked_and_partial_rules(self):
         a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
         self.bad(a, "l'esito è PARZIALE")
         none = sample(); none["risks"] = []; none["treatments"] = []; none["pending_decisions"] = []
         none["outcome"] = "PARZIALE"
-        self.bad(none, "PARZIALE richiede almeno un elemento essenziale")
+        self.bad(none, "PARZIALE richiede almeno un risultato")
         none["outcome"] = "BLOCCATO_DA_DATI"; none["outcome_reason"] = "Nessun rischio da trattare fornito"
         self.assertEqual(validate(none), [])
         none["outcome"] = "BLOCCATO_DA_FONTI"
-        self.bad(none, "richiede un dato CONFLITTO_FONTI")
+        self.bad(none, "richiede un dato essenziale CONFLITTO_FONTI")
 
     def test_blocked_da_fonti_with_unexamined_risk_source(self):
         a = sample()

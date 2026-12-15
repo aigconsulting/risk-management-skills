@@ -21,10 +21,18 @@ Rischi da trattare (identificativo, evento, fonte; dal registro o dall'utente), 
 8. **Validare** dalla **radice del repository** (non dalla cartella della skill) con `python3 scripts/validate_risk_treatment.py risk-treatment-planner/references/example-treatment.json`, sostituendo il file con il piano da controllare; riportare l'esito con il motivo.
 
 ## Esiti
-- `BLOCCATO_DA_DATI`: nessun rischio da trattare utilizzabile (elenco vuoto o rischi solo `DA_CONFERMARE`). **Ha la precedenza**: se manca un dato che l'utente può dare in chat, l'esito è questo anche se manca pure un documento (che va nel motivo e nelle domande).
-- `BLOCCATO_DA_FONTI`: nessun rischio utilizzabile e l'unico ostacolo sono le fonti (registro o documento citato e non fornito, rischi in conflitto o non verificabili); il validatore lo rifiuta se mancano dati che l'utente può dare in chat.
-- `PARZIALE`: almeno un rischio `VERIFICATO` o `DICHIARATO` con almeno un trattamento, con lacune dichiarate (costi o effetti `MANCANTE`, opzioni non considerate, decisioni pendenti). Per `PARZIALE` e per i bloccati `outcome_reason` è obbligatorio.
-- `COMPLETO` solo se il validatore lo ammette, tutte le condizioni insieme: ogni rischio `VERIFICATO` o `DICHIARATO`; per ogni rischio le quattro opzioni considerate (`PROPOSTA`, `DECISIONE_APPROVATA` o `NON_APPLICABILE`); costi ed effetti attesi di ogni opzione `VERIFICATO`, `DICHIARATO`, `DECISIONE_APPROVATA` o `NON_APPLICABILE`; nessun dato `MANCANTE`, `DA_CONFERMARE`, `CONFLITTO_FONTI` o `NON_VERIFICABILE`; nessun documento citato e non esaminato; `limits` non vuoto. Le decisioni pendenti dell'organizzazione sono ammesse: «completo» riguarda i dati del piano, non la scelta né l'adeguatezza delle opzioni.
+Regole uniche del catalogo (le stesse in tutte le skill e nel [contratto comune](../references/risk-contract.md)); cosa sono «risultato» e «dati essenziali» per questa skill è detto nella sezione seguente. Si applicano in quest'ordine di precedenza:
+1. `BLOCCATO_DA_DATI`: nessun risultato della skill si può produrre perché mancano dati che l'utente può dare in chat. **Ha la precedenza** sugli altri esiti: se manca anche un documento, va nel motivo e nelle domande.
+2. `BLOCCATO_DA_FONTI`: nessun risultato si può produrre e l'unico ostacolo sono le fonti: un dato essenziale nel suo insieme è `CONFLITTO_FONTI` (o `NON_VERIFICABILE`), oppure la fonte necessaria è citata ma inaccessibile o non fornita.
+3. `PARZIALE`: almeno un risultato è prodotto, ma restano dati essenziali mancanti, da confermare, non esaminati (anche `DICHIARATO`: una dichiarazione in chat non è un documento esaminato), in conflitto, non verificabili, `IPOTESI` o `PROPOSTA`, oppure una lacuna propria della skill.
+4. `COMPLETO`: solo se tutti i dati essenziali sono `VERIFICATO`, `DECISIONE_APPROVATA` con riferimento o `NON_APPLICABILE` dichiarato con fonte, e non resta nessuna lacuna aperta. «Completo» riguarda i dati della scheda, non la qualità delle scelte né l'assenza di altri rischi.
+
+Per ogni esito diverso da `COMPLETO` `outcome_reason` è obbligatorio; `limits` è sempre un elenco non vuoto; `questions` ha al massimo 3 domande, le più bloccanti. Il validatore rifiuta un esito bloccato quando c'è almeno un risultato (è `PARZIALE`), un `PARZIALE` senza lacune (è `COMPLETO`) e un `COMPLETO` con lacune, che elenca.
+
+## Risultato e dati essenziali
+- **Risultato**: almeno un rischio `VERIFICATO` o `DICHIARATO` con almeno un trattamento.
+- **Dati dell'utente** (precedenza di `BLOCCATO_DA_DATI`): i rischi da trattare.
+- **Dati essenziali**: ogni rischio, costo ed effetto atteso di ogni opzione. **Lacune proprie**: rischi non utilizzabili, opzioni non considerate (le quattro per rischio). Le decisioni pendenti dell'organizzazione e lo stato `PROPOSTA` delle opzioni non sono lacune: la scelta spetta all'organizzazione.
 
 ## Output
 Piano come in [treatment-template.md](references/treatment-template.md), con esempio sintetico in [example-treatment.json](references/example-treatment.json) (esito `PARZIALE`: due rischi, sei opzioni proposte, una decisione dichiarata con riferimento, costi ed effetti per lo più `MANCANTE`). Contratto comune: [risk-contract.md](../references/risk-contract.md). Percorsi dalla radice del repository: validatore `scripts/validate_risk_treatment.py` (regole condivise in `scripts/risk_common.py`), test `tests/`. Casi di prova: [test-cases.md](references/test-cases.md).

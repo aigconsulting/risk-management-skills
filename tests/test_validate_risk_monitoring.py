@@ -19,6 +19,20 @@ def sample():
     return copy.deepcopy(json.loads(EXAMPLE.read_text(encoding="utf-8")))
 
 
+def verify_all(node, doc=None):
+    """Porta a VERIFICATO (documento esaminato e datato) ogni voce DICHIARATO: COMPLETO non ammette dichiarazioni non esaminate."""
+    doc = doc or DOC_B
+    if isinstance(node, dict):
+        if node.get("status") == "DICHIARATO" and isinstance(node.get("source"), dict):
+            node["status"] = "VERIFICATO"; node["source"] = copy.deepcopy(doc)
+        for v in node.values():
+            verify_all(v, doc)
+    elif isinstance(node, list):
+        for v in node:
+            verify_all(v, doc)
+    return node
+
+
 def complete():
     d = sample()
     d["register_errors"] = None
@@ -29,6 +43,7 @@ def complete():
     d["deadlines"][1].update(due="2026-05-15", status="DICHIARATO", source=copy.deepcopy(MSG), note=None)
     d["emerging_risks"] = []
     d["outcome"] = "COMPLETO"; d["outcome_reason"] = None
+    verify_all(d)
     return d
 
 
@@ -219,7 +234,7 @@ class ValidateMonitoring(unittest.TestCase):
         a = complete(); a["reviews"] = a["reviews"][:1]
         self.bad(a, "un riesame dichiarato per R-002")
         a = complete(); a["indicators"][0]["threshold"]["status"] = "IPOTESI"
-        self.bad(a, "solo ipotizzate")
+        self.bad(a, "threshold (IPOTESI)")
         a = complete(); a["indicators"][0]["measurement"].update(value=None, measured_on=None, status="MANCANTE", source=None)
         self.bad(a, "MANCANTE")
         a = complete(); a["emerging_risks"] = [sample()["emerging_risks"][0]]
@@ -227,11 +242,13 @@ class ValidateMonitoring(unittest.TestCase):
         a = complete(); a["register_errors"] = ["R-001: errore del validatore"]
         self.bad(a, "register_errors")
         a = complete(); a["risks"][1]["status"] = "DA_CONFERMARE"
-        self.bad(a, "non è VERIFICATO o DICHIARATO")
+        self.bad(a, "(DA_CONFERMARE)")
         a = complete(); a["reviews"][1]["source"] = copy.deepcopy(DOC_UNEXAMINED)
-        self.bad(a, "documenti citati e non esaminati")
+        self.bad(a, "documento citato e non esaminato")
         a = complete(); a["risks"] = []
-        self.bad(a, "richiede i rischi del registro")
+        self.bad(a, "rischi del registro assenti")
+        a = complete(); a["reviews"][1].update(status="DICHIARATO", source=copy.deepcopy(MSG))
+        self.bad(a, "(DICHIARATO)")
         a = complete(); a["deadlines"][1].update(due=None, status="MANCANTE", source=None)
         self.bad(a, "MANCANTE")
 
@@ -241,11 +258,11 @@ class ValidateMonitoring(unittest.TestCase):
         none = sample(); none["reviews"] = []; none["indicators"] = []; none["deadlines"] = []; none["emerging_risks"] = []
         none["pending_decisions"] = []
         none["outcome"] = "PARZIALE"
-        self.bad(none, "PARZIALE richiede almeno un elemento essenziale")
+        self.bad(none, "PARZIALE richiede almeno un risultato")
         none["outcome"] = "BLOCCATO_DA_DATI"; none["outcome_reason"] = "Nessun indicatore, riesame o scadenza fornito"
         self.assertEqual(validate(none), [])
         none["outcome"] = "BLOCCATO_DA_FONTI"
-        self.bad(none, "richiede un dato CONFLITTO_FONTI")
+        self.bad(none, "richiede un dato essenziale CONFLITTO_FONTI")
 
     def test_blocked_da_fonti_when_only_unexamined_document(self):
         a = sample()

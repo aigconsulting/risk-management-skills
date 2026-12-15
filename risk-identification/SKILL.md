@@ -22,10 +22,18 @@ Contesto (obiettivo, perimetro, data), documenti e dichiarazioni disponibili, pr
 9. **Validare** dalla **radice del repository** (non dalla cartella della skill) con `python3 scripts/validate_risk_identification.py risk-identification/references/example-identification.json`, sostituendo il file con l'elenco da controllare; riportare l'esito con il motivo.
 
 ## Esiti
-- `BLOCCATO_DA_DATI`: nessun rischio dichiarato o documentato (elenco vuoto o solo voci `PROPOSTA`). **Ha la precedenza**: se manca un dato che l'utente può dare in chat, l'esito è questo anche se manca pure un documento (che va nel motivo e nelle domande).
-- `BLOCCATO_DA_FONTI`: nessun rischio utilizzabile e l'unico ostacolo sono le fonti (documento citato e non fornito, fonti in conflitto o non verificabili); il validatore lo rifiuta se non ci sono voci in conflitto, non verificabili o con documento non esaminato, e se mancano dati che l'utente può dare in chat.
-- `PARZIALE`: almeno un rischio `VERIFICATO` o `DICHIARATO` con evento, con lacune dichiarate (aree `MANCANTE`, voci `PROPOSTA`, `DA_CONFERMARE`). Per `PARZIALE` e per i bloccati `outcome_reason` è obbligatorio.
-- `COMPLETO` solo se il validatore lo ammette, tutte le condizioni insieme: perimetro e obiettivo noti; ciascuna delle cinque aree `VERIFICATO`, `DICHIARATO` o `NON_APPLICABILE`; almeno un rischio `VERIFICATO` o `DICHIARATO`; nessuna voce `PROPOSTA`, `MANCANTE`, `DA_CONFERMARE`, `CONFLITTO_FONTI` o `NON_VERIFICABILE`; nessun documento citato e non esaminato; `limits` non vuoto. «Completo» riguarda i dati dell'elenco, non garantisce che non esistano altri rischi.
+Regole uniche del catalogo (le stesse in tutte le skill e nel [contratto comune](../references/risk-contract.md)); cosa sono «risultato» e «dati essenziali» per questa skill è detto nella sezione seguente. Si applicano in quest'ordine di precedenza:
+1. `BLOCCATO_DA_DATI`: nessun risultato della skill si può produrre perché mancano dati che l'utente può dare in chat. **Ha la precedenza** sugli altri esiti: se manca anche un documento, va nel motivo e nelle domande.
+2. `BLOCCATO_DA_FONTI`: nessun risultato si può produrre e l'unico ostacolo sono le fonti: un dato essenziale nel suo insieme è `CONFLITTO_FONTI` (o `NON_VERIFICABILE`), oppure la fonte necessaria è citata ma inaccessibile o non fornita.
+3. `PARZIALE`: almeno un risultato è prodotto, ma restano dati essenziali mancanti, da confermare, non esaminati (anche `DICHIARATO`: una dichiarazione in chat non è un documento esaminato), in conflitto, non verificabili, `IPOTESI` o `PROPOSTA`, oppure una lacuna propria della skill.
+4. `COMPLETO`: solo se tutti i dati essenziali sono `VERIFICATO`, `DECISIONE_APPROVATA` con riferimento o `NON_APPLICABILE` dichiarato con fonte, e non resta nessuna lacuna aperta. «Completo» riguarda i dati della scheda, non la qualità delle scelte né l'assenza di altri rischi.
+
+Per ogni esito diverso da `COMPLETO` `outcome_reason` è obbligatorio; `limits` è sempre un elenco non vuoto; `questions` ha al massimo 3 domande, le più bloccanti. Il validatore rifiuta un esito bloccato quando c'è almeno un risultato (è `PARZIALE`), un `PARZIALE` senza lacune (è `COMPLETO`) e un `COMPLETO` con lacune, che elenca.
+
+## Risultato e dati essenziali
+- **Risultato**: almeno un rischio `VERIFICATO` o `DICHIARATO` con evento.
+- **Dati dell'utente** (precedenza di `BLOCCATO_DA_DATI`): rischi dichiarati o documenti da cui ricavarli; elenco vuoto o solo voci `PROPOSTA` è `BLOCCATO_DA_DATI`. Un rischio che esiste solo in un documento citato e non fornito, o due documenti in conflitto, sono un ostacolo di fonti (`BLOCCATO_DA_FONTI`) anche se mancano perimetro o obiettivo, che non impediscono di elencare rischi.
+- **Dati essenziali**: perimetro e obiettivo, le cinque aree, ogni rischio. **Lacune proprie**: perimetro o obiettivo ignoti, aree `MANCANTE` o da confermare, voci `PROPOSTA`. I problemi già manifestati non contano.
 
 ## Output
 Elenco come in [identification-template.md](references/identification-template.md), con esempio sintetico in [example-identification.json](references/example-identification.json) (esito `PARZIALE`: tre aree `MANCANTE`, un problema già manifestato, una voce `PROPOSTA`). Contratto comune: [risk-contract.md](../references/risk-contract.md). Percorsi dalla radice del repository: validatore `scripts/validate_risk_identification.py` (regole condivise in `scripts/risk_common.py`), test `tests/`. Casi di prova: [test-cases.md](references/test-cases.md).

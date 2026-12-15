@@ -65,7 +65,7 @@ def validate(doc):
     if doc.get("analysis_type") != "piano_opzioni_trattamento":
         errors.append("analysis_type: deve essere 'piano_opzioni_trattamento'")
     outcome = rc.check_outcome_basics(doc, errors)
-    limits_ok = rc.check_limits(doc, errors)
+    rc.check_limits(doc, errors)
 
     ctx = doc.get("context")
     if not isinstance(ctx, dict):
@@ -110,7 +110,6 @@ def validate(doc):
         treatments = []
     tids = set()
     by_risk = {}
-    cost_effect_ok = True
     quoted_quant = False
     for i, t in enumerate(treatments):
         tag = f"treatments[{i}]"
@@ -164,7 +163,6 @@ def validate(doc):
         cost = t.get("cost")
         if not isinstance(cost, dict):
             errors.append(f"{tag}.cost: oggetto {{value, unit, status, source, note}} richiesto (value null e MANCANTE se ignoto)")
-            cost_effect_ok = False
         else:
             cs = rc.check_fact(f"{tag}.cost", cost, errors, tally, datum=("value",), extra=CLAIM_ALL)
             v, u = cost.get("value"), cost.get("unit")
@@ -181,20 +179,15 @@ def validate(doc):
                     errors.append(f"{tag}.cost.unit: {u!r} diversa dalla valuta della scheda {currency!r} (nessuna conversione)")
             elif u is not None:
                 errors.append(f"{tag}.cost.unit: senza importo l'unità è null")
-            if cs not in rc.SOLID and cs != "NON_APPLICABILE":
-                cost_effect_ok = False
         eff = t.get("expected_effect")
         if not isinstance(eff, dict):
             errors.append(f"{tag}.expected_effect: oggetto {{description, status, source, note}} richiesto (description null e MANCANTE se ignoto)")
-            cost_effect_ok = False
         else:
-            es = rc.check_fact(f"{tag}.expected_effect", eff, errors, tally, datum=("description",), extra=CLAIM_ALL)
+            rc.check_fact(f"{tag}.expected_effect", eff, errors, tally, datum=("description",), extra=CLAIM_ALL)
             if _txt(eff, "description", f"{tag}.expected_effect", errors, quotes=True):
                 quoted_quant = True
             if eff.get("description") is not None and eff.get("source") is None:
                 errors.append(f"{tag}.expected_effect: l'effetto atteso lo dichiara l'utente o un documento (source); la skill non lo inventa")
-            if es not in rc.SOLID and es != "NON_APPLICABILE":
-                cost_effect_ok = False
         if t.get("risk_id") in rids and opt in OPTIONS:
             by_risk.setdefault(t["risk_id"], {})
             if opt in by_risk[t["risk_id"]]:
@@ -205,25 +198,20 @@ def validate(doc):
         errors.append("limits: un effetto dichiarato come variazione quantitativa («dimezza…», «del 30%») richiede un'avvertenza "
                       "in limits (è la stima di chi la dichiara, non un residuo né un target)")
     rc.check_pending(doc, errors, tally, rids)
-    qs = doc.get("questions")
-    if qs is not None and (not isinstance(qs, list) or not all(rc.text(q) and not rc.placeholder(q) for q in qs)):
-        errors.append("questions: elenco di testi veri (non segnaposto) oppure null")
+    rc.check_questions(doc, errors)
 
-    usable_core = any(rid in solid_ids and by_risk.get(rid) for rid in rids)
+    # risultato: almeno un rischio utilizzabile con almeno un trattamento; dati dell'utente mancanti: nessun rischio da trattare
+    has_result = any(rid in solid_ids and by_risk.get(rid) for rid in rids)
     data_missing = not risks
+    blockers = []
+    for rid in sorted(x for x in rids if isinstance(x, str)):
+        if rid not in solid_ids:
+            blockers.append(f"rischio {rid} non utilizzabile")
+        missing = [o for o in OPTIONS if o not in by_risk.get(rid, {})]
+        if missing:
+            blockers.append(f"opzioni non considerate per {rid}: {missing}")
     if outcome:
-        rc.check_outcome_rules(outcome, errors, tally, usable_core, data_missing)
-    if outcome == "COMPLETO":
-        for rid in sorted(x for x in rids if isinstance(x, str)):
-            if rid not in solid_ids:
-                errors.append(f"outcome COMPLETO: il rischio {rid} non è VERIFICATO, DICHIARATO o DECISIONE_APPROVATA")
-            missing = [o for o in OPTIONS if o not in by_risk.get(rid, {})]
-            if missing:
-                errors.append(f"outcome COMPLETO richiede le quattro opzioni considerate per {rid}: mancano {missing}")
-        if not cost_effect_ok:
-            errors.append("outcome COMPLETO incompatibile con costi o effetti attesi non dichiarati o non verificati")
-        if not limits_ok:
-            errors.append("outcome COMPLETO richiede limits non vuoto")
+        rc.check_outcome_rules(outcome, errors, tally, has_result, data_missing, blockers)
     return errors
 
 

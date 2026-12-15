@@ -1,7 +1,7 @@
 """Regole condivise dai validatori delle schede di gestione del rischio (contesto, identificazione, trattamento, monitoraggio).
 
 Solo libreria standard. Controlla forma, tracciabilità e coerenza di stati, fonti ed esiti, non la bontà del contenuto.
-Regole comuni: stati dal vocabolario skills-core 0.4.0; dati ignoti null (mai segnaposto né zero inventato, il rifiuto dei
+Regole comuni: esiti unici con precedenza scritta (check_outcome_rules); stati dal vocabolario skills-core 0.4.0; dati ignoti null (mai segnaposto né zero inventato, il rifiuto dei
 segnaposto vale solo per il valore intero del campo); VERIFICATO solo con documento esaminato e datato; DICHIARATO con
 riferimento; DECISIONE_APPROVATA con riferimento dell'approvazione; CONFLITTO_FONTI solo con almeno due fonti documentali
 distinte ed esaminate e dato null; nessuna conclusione di merito, garanzia, parere o dichiarazione di conformità nei campi.
@@ -19,6 +19,11 @@ BLOCKED = {"BLOCCATO_DA_DATI", "BLOCCATO_DA_FONTI"}
 SOLID = {"VERIFICATO", "DICHIARATO", "DECISIONE_APPROVATA"}
 NO_VALUE = {"MANCANTE", "NON_APPLICABILE", "CONFLITTO_FONTI"}   # stati che richiedono dato null
 UNRESOLVED = {"MANCANTE", "DA_CONFERMARE", "CONFLITTO_FONTI", "NON_VERIFICABILE"}
+# Esiti unici del catalogo: COMPLETO solo con dati essenziali VERIFICATO, DECISIONE_APPROVATA con riferimento o
+# NON_APPLICABILE dichiarato. Ogni altro stato di un dato essenziale (anche DICHIARATO, cioè una dichiarazione non
+# esaminata) è una lacuna aperta e porta a PARZIALE.
+COMPLETE_OK = {"VERIFICATO", "DECISIONE_APPROVATA", "NON_APPLICABILE"}
+MAX_QUESTIONS = 3
 SOURCE_KINDS = {"documento", "messaggio_utente"}
 VOC = ", ".join(sorted(STATUSES))
 OUT = ", ".join(sorted(OUTCOMES))
@@ -103,9 +108,13 @@ class Tally:
     """Raccoglie, durante la validazione, ciò che serve alle regole sull'esito."""
 
     def __init__(self):
-        self.unexamined_doc = False   # documento citato e non esaminato
+        self.unexamined_doc = False   # documento citato e non esaminato (fonte inaccessibile o non fornita)
         self.unresolved = False       # MANCANTE, DA_CONFERMARE, CONFLITTO_FONTI, NON_VERIFICABILE
         self.source_flag = False      # CONFLITTO_FONTI o NON_VERIFICABILE
+        self.gaps = []                # dati essenziali con stato fuori da COMPLETE_OK: «percorso (STATO)»
+
+    def gap(self, label):
+        self.gaps.append(label)
 
 
 def check_source(src, tag, errors, tally=None):
@@ -157,9 +166,10 @@ def check_text(obj, key, tag, errors, required=False, extra=None, quotes=False, 
                       "le avvertenze vanno in limits)")
 
 
-def check_fact(tag, obj, errors, tally, datum=(), allowed=None, extra=None):
+def check_fact(tag, obj, errors, tally, datum=(), allowed=None, extra=None, essential=True):
     """Controlli comuni a ogni voce con stato e fonte. `datum` = chiavi del dato: null solo con MANCANTE,
-    NON_APPLICABILE o CONFLITTO_FONTI; con questi stati il dato è null. Restituisce lo stato (o None)."""
+    NON_APPLICABILE o CONFLITTO_FONTI; con questi stati il dato è null. `essential`: lo stato conta per l'esito
+    (fuori da COMPLETE_OK è una lacuna che impedisce COMPLETO). Restituisce lo stato (o None)."""
     if not isinstance(obj, dict):
         errors.append(f"{tag}: oggetto richiesto")
         return None
@@ -178,6 +188,8 @@ def check_fact(tag, obj, errors, tally, datum=(), allowed=None, extra=None):
         errors.append(f"{tag}: DICHIARATO richiede un riferimento (messaggio o data) in source.ref")
     if st == "DECISIONE_APPROVATA" and not src_ok:
         errors.append(f"{tag}: DECISIONE_APPROVATA richiede il riferimento dell'approvazione in source.ref")
+    if st == "NON_APPLICABILE" and not src_ok:
+        errors.append(f"{tag}: NON_APPLICABILE va dichiarato dall'utente o da un documento (source con riferimento)")
     conf = obj.get("conflict_sources")
     if st == "CONFLITTO_FONTI":
         good = []
@@ -200,6 +212,8 @@ def check_fact(tag, obj, errors, tally, datum=(), allowed=None, extra=None):
         tally.unresolved = True
     if st in ("CONFLITTO_FONTI", "NON_VERIFICABILE"):
         tally.source_flag = True
+    if essential and st not in COMPLETE_OK:
+        tally.gap(f"{tag} ({st})")
     check_text(obj, "note", tag, errors, extra=extra, quotes=True)
     return st
 
@@ -229,35 +243,57 @@ def check_outcome_basics(doc, errors):
     return outcome
 
 
-def check_outcome_rules(outcome, errors, tally, usable_core, data_missing):
-    """Regole PARZIALE / BLOCCATO_DA_DATI / BLOCCATO_DA_FONTI / COMPLETO comuni.
+def check_questions(doc, errors):
+    """Domande per l'utente: al massimo MAX_QUESTIONS testi veri, oppure null."""
+    qs = doc.get("questions")
+    if qs is None:
+        return
+    if not isinstance(qs, list) or not all(text(q) and not placeholder(q) for q in qs):
+        errors.append("questions: elenco di testi veri (non segnaposto) oppure null")
+    elif len(qs) > MAX_QUESTIONS:
+        errors.append(f"questions: al massimo {MAX_QUESTIONS} domande (le più bloccanti); il resto va in pending_decisions o nel motivo")
 
-    usable_core: almeno un elemento essenziale con stato VERIFICATO, DICHIARATO o DECISIONE_APPROVATA.
-    data_missing: un blocco essenziale è vuoto o solo MANCANTE (dato che l'utente può fornire in chat).
-    BLOCCATO_DA_DATI ha la precedenza: se manca un dato che l'utente può dare, l'esito è questo anche se manca pure un documento.
+
+def check_outcome_rules(outcome, errors, tally, has_result, data_missing, blockers=()):
+    """Esiti unici del catalogo, con precedenza scritta (vedi references/risk-contract.md, «Esiti»).
+
+    has_result: la skill ha prodotto almeno un risultato (definito da ciascun validatore).
+    data_missing: nessun risultato è possibile perché mancano dati che l'utente può dare in chat.
+    blockers: lacune proprie della skill che impediscono COMPLETO (testi brevi).
+    1. BLOCCATO_DA_DATI se nessun risultato e mancano dati dell'utente (precedenza: il documento mancante va nel motivo).
+    2. BLOCCATO_DA_FONTI se nessun risultato e l'unico ostacolo sono le fonti (dato essenziale CONFLITTO_FONTI o
+       NON_VERIFICABILE, documento citato e non esaminato o inaccessibile).
+    3. PARZIALE se almeno un risultato e almeno una lacuna (dati essenziali fuori da COMPLETE_OK, documenti non esaminati,
+       lacune proprie della skill).
+    4. COMPLETO se almeno un risultato e nessuna lacuna.
     """
     source_issue = tally.source_flag or tally.unexamined_doc
-    if outcome == "PARZIALE" and not usable_core:
-        errors.append("outcome PARZIALE richiede almeno un elemento essenziale VERIFICATO, DICHIARATO o DECISIONE_APPROVATA; "
-                      "altrimenti BLOCCATO_DA_DATI o BLOCCATO_DA_FONTI")
-    if outcome in BLOCKED and usable_core:
-        errors.append(f"outcome {outcome}: c'è almeno un elemento essenziale utilizzabile, l'esito è PARZIALE")
-    if outcome == "BLOCCATO_DA_FONTI" and not usable_core:
+    gaps = list(blockers) + list(tally.gaps)
+    if tally.unexamined_doc:
+        gaps.append("documento citato e non esaminato")
+    if outcome in BLOCKED and has_result:
+        errors.append(f"outcome {outcome}: c'è almeno un risultato della skill, l'esito è PARZIALE (o COMPLETO senza lacune)")
+    if outcome == "BLOCCATO_DA_FONTI" and not has_result:
         if not source_issue:
-            errors.append("outcome BLOCCATO_DA_FONTI richiede un dato CONFLITTO_FONTI o NON_VERIFICABILE oppure un documento citato "
-                          "e non esaminato; altrimenti BLOCCATO_DA_DATI")
+            errors.append("outcome BLOCCATO_DA_FONTI richiede un dato essenziale CONFLITTO_FONTI o NON_VERIFICABILE oppure una fonte "
+                          "citata e non esaminata o inaccessibile; altrimenti BLOCCATO_DA_DATI")
         elif data_missing:
             errors.append("outcome BLOCCATO_DA_FONTI: mancano dati che l'utente può dare in chat; la precedenza è BLOCCATO_DA_DATI "
                           "e il documento mancante va nel motivo")
-    if outcome == "BLOCCATO_DA_DATI" and not usable_core and not data_missing and source_issue:
+    if outcome == "BLOCCATO_DA_DATI" and not has_result and not data_missing and source_issue:
         errors.append("outcome BLOCCATO_DA_DATI: i dati ci sono e l'unico ostacolo sono le fonti: BLOCCATO_DA_FONTI")
+    if outcome == "PARZIALE":
+        if not has_result:
+            errors.append("outcome PARZIALE richiede almeno un risultato della skill; altrimenti BLOCCATO_DA_DATI o BLOCCATO_DA_FONTI")
+        elif not gaps:
+            errors.append("outcome PARZIALE senza lacune aperte: l'esito è COMPLETO")
     if outcome == "COMPLETO":
-        if tally.unresolved:
-            errors.append("outcome COMPLETO incompatibile con dati MANCANTE, DA_CONFERMARE, CONFLITTO_FONTI o NON_VERIFICABILE")
-        if tally.unexamined_doc:
-            errors.append("outcome COMPLETO incompatibile con documenti citati e non esaminati")
-        if not usable_core:
-            errors.append("outcome COMPLETO richiede elementi essenziali VERIFICATO, DICHIARATO o DECISIONE_APPROVATA")
+        if not has_result:
+            errors.append("outcome COMPLETO richiede almeno un risultato della skill")
+        if gaps:
+            shown = "; ".join(gaps[:6]) + (f"; e altre {len(gaps) - 6}" if len(gaps) > 6 else "")
+            errors.append("outcome COMPLETO incompatibile con lacune aperte (dati essenziali non VERIFICATO, DECISIONE_APPROVATA o "
+                          f"NON_APPLICABILE dichiarato, o lacune della skill): {shown}")
 
 
 def check_pending(doc, errors, tally, risk_ids=None):

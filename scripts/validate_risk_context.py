@@ -206,38 +206,35 @@ def validate(doc):
     crit = _criteria(ctx.get("acceptance_criteria"), errors, tally, ids)
 
     pend = rc.check_pending(doc, errors, tally)
-    qs = doc.get("questions")
-    if qs is not None and (not isinstance(qs, list) or not all(rc.text(q) and not rc.placeholder(q) for q in qs)):
-        errors.append("questions: elenco di testi veri (non segnaposto) oppure null")
+    rc.check_questions(doc, errors)
 
     def has_data(sts):
         return any(s not in (None, "MANCANTE") for s in sts)
 
-    usable_core = any(s in rc.SOLID for s in obj + inc)
+    # risultato: almeno un obiettivo o un perimetro incluso utilizzabile; dati dell'utente mancanti: nessun obiettivo o perimetro
+    has_result = any(s in rc.SOLID for s in obj + inc)
     data_missing = not (has_data(obj) and has_data(inc))
+    blockers = []
+    if not any(s in rc.SOLID for s in obj):
+        blockers.append("nessun obiettivo")
+    if not any(s in rc.SOLID for s in inc):
+        blockers.append("perimetro incluso ignoto")
+    if not any(s in rc.SOLID or s == "NON_APPLICABILE" for s in exc):
+        blockers.append("perimetro escluso non dichiarato (voce NON_APPLICABILE se non ci sono esclusioni)")
+    if not any(s in rc.SOLID for s in stk):
+        blockers.append("nessun interessato")
+    if not hz_ok:
+        blockers.append("orizzonte senza inizio e fine")
+    if not scale_ok:
+        blockers.append("scala non approvata (DECISIONE_APPROVATA con riferimento e livelli noti)")
+    if not ib_ok:
+        blockers.append("base dell'impatto incompleta")
+    if not any(s in rc.SOLID for s in crit):
+        blockers.append("nessun criterio di accettabilità")
+    if pend:
+        blockers.append("decisioni pendenti")
     if outcome:
-        rc.check_outcome_rules(outcome, errors, tally, usable_core, data_missing)
-    if outcome == "COMPLETO":
-        if not any(s in rc.SOLID for s in obj):
-            errors.append("outcome COMPLETO richiede almeno un obiettivo VERIFICATO, DICHIARATO o DECISIONE_APPROVATA")
-        if not any(s in rc.SOLID for s in inc):
-            errors.append("outcome COMPLETO incompatibile con perimetro (cosa è incluso) ignoto o non dichiarato")
-        if not any(s in rc.SOLID or s == "NON_APPLICABILE" for s in exc):
-            errors.append("outcome COMPLETO richiede il perimetro escluso dichiarato (o una voce NON_APPLICABILE se non ci sono esclusioni)")
-        if not any(s in rc.SOLID for s in stk):
-            errors.append("outcome COMPLETO richiede almeno un interessato dichiarato o verificato")
-        if not hz_ok:
-            errors.append("outcome COMPLETO richiede un orizzonte temporale con inizio e fine dichiarati o verificati")
-        if not scale_ok:
-            errors.append("outcome COMPLETO incompatibile con una scala non approvata (DECISIONE_APPROVATA con riferimento e livelli noti)")
-        if not ib_ok:
-            errors.append("outcome COMPLETO richiede dimensione, unità e periodo di riferimento dell'impatto dichiarati o verificati")
-        if not any(s in rc.SOLID for s in crit):
-            errors.append("outcome COMPLETO richiede almeno un criterio di accettabilità dichiarato o verificato (altrimenti PARZIALE)")
-        if pend:
-            errors.append("outcome COMPLETO incompatibile con decisioni pendenti")
-    if scale_st == "PROPOSTA" and outcome == "COMPLETO":
-        errors.append("outcome COMPLETO incompatibile con una scala PROPOSTA (non approvata)")
+        rc.check_outcome_rules(outcome, errors, tally, has_result, data_missing, blockers)
     return errors
 
 

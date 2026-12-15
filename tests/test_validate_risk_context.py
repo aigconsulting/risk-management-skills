@@ -15,8 +15,25 @@ DOC_B = {"kind": "documento", "ref": "Regolamento interno rischi del 2026-01-15"
 DOC_UNEXAMINED = {"kind": "documento", "ref": "Politica di rischio ricevuta ieri", "date": None, "examined": False}
 
 
+DOC_CHARTER = {"kind": "documento", "ref": "Scheda di progetto linea conserve del 2026-02-20 (incollata)", "date": "2026-02-20",
+               "examined": True}
+
+
 def sample():
     return copy.deepcopy(json.loads(EXAMPLE.read_text(encoding="utf-8")))
+
+
+def verify_all(node, doc=DOC_CHARTER):
+    """Porta a VERIFICATO (documento esaminato e datato) ogni voce DICHIARATO: COMPLETO non ammette dichiarazioni non esaminate."""
+    if isinstance(node, dict):
+        if node.get("status") == "DICHIARATO" and isinstance(node.get("source"), dict):
+            node["status"] = "VERIFICATO"; node["source"] = copy.deepcopy(doc)
+        for v in node.values():
+            verify_all(v, doc)
+    elif isinstance(node, list):
+        for v in node:
+            verify_all(v, doc)
+    return node
 
 
 def complete():
@@ -32,6 +49,7 @@ def complete():
     d["outcome_reason"] = None
     d["pending_decisions"] = []
     d["questions"] = None
+    verify_all(d)
     return d
 
 
@@ -210,11 +228,11 @@ class ValidateContext(unittest.TestCase):
         a = complete(); a["context"]["acceptance_criteria"] = []
         self.bad(a, "criterio di accettabilità")
         a = complete(); a["context"]["impact_basis"].update(unit=None)
-        self.bad(a, "dimensione, unità e periodo")
+        self.bad(a, "base dell'impatto incompleta")
         a = complete(); a["pending_decisions"] = [{"id": "D-01", "decision": "Approvare i criteri", "decider": None, "decider_source": None, "status": "DA_CONFERMARE"}]
         self.bad(a, "decisioni pendenti")
         a = complete(); a["context"]["objectives"][0]["source"] = copy.deepcopy(DOC_UNEXAMINED)
-        self.bad(a, "documenti citati e non esaminati")
+        self.bad(a, "documento citato e non esaminato")
         a = complete(); a["context"]["stakeholders"] = []
         self.bad(a, "interessato")
         a = complete(); a["context"]["time_horizon"].update(end=None)
@@ -223,8 +241,10 @@ class ValidateContext(unittest.TestCase):
     def test_complete_allows_not_applicable_exclusion(self):
         a = complete()
         a["context"]["scope"]["excluded"] = [{"id": "X-01", "description": "Nessuna esclusione dichiarata dall'utente",
-                                              "status": "NON_APPLICABILE", "source": None, "note": None}]
+                                              "status": "NON_APPLICABILE", "source": copy.deepcopy(MSG), "note": None}]
         self.assertEqual(validate(a), [])
+        a["context"]["scope"]["excluded"][0]["source"] = None
+        self.bad(a, "NON_APPLICABILE va dichiarato")
 
     def test_blocked_and_partial_rules(self):
         a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
@@ -233,11 +253,11 @@ class ValidateContext(unittest.TestCase):
         c = empty["context"]
         c["objectives"] = []; c["scope"] = {"included": [], "excluded": []}; c["stakeholders"] = []
         empty["outcome"] = "PARZIALE"
-        self.bad(empty, "PARZIALE richiede almeno un elemento essenziale")
+        self.bad(empty, "PARZIALE richiede almeno un risultato")
         empty["outcome"] = "BLOCCATO_DA_DATI"; empty["outcome_reason"] = "Nessun obiettivo né perimetro forniti"
         self.assertEqual(validate(empty), [])
         empty["outcome"] = "BLOCCATO_DA_FONTI"
-        self.bad(empty, "richiede un dato CONFLITTO_FONTI")
+        self.bad(empty, "richiede un dato essenziale CONFLITTO_FONTI")
 
     def test_blocked_da_fonti_only_when_sources_are_the_obstacle(self):
         a = sample(); c = a["context"]
@@ -271,3 +291,22 @@ class LexicalFilters(unittest.TestCase):
         self.assertEqual(validate(a), [])
         a["context"]["acceptance_criteria"][0]["note"] = "Ti consiglio la soglia più bassa"
         self.assertTrue(any("merito" in e for e in validate(a)))
+
+
+class UniqueOutcomes(unittest.TestCase):
+    """Esiti unici del catalogo: COMPLETO solo con dati essenziali VERIFICATO, DECISIONE_APPROVATA o NON_APPLICABILE."""
+
+    def test_declared_only_is_partial_not_complete(self):
+        a = complete(); a["context"]["objectives"][0].update(status="DICHIARATO", source=copy.deepcopy(MSG))
+        errs = validate(a)
+        self.assertTrue(any("COMPLETO incompatibile con lacune aperte" in e and "DICHIARATO" in e for e in errs), errs)
+        a["outcome"] = "PARZIALE"; a["outcome_reason"] = "Obiettivo solo dichiarato in chat, non esaminato"
+        self.assertEqual(validate(a), [])
+
+    def test_partial_without_gaps_is_complete(self):
+        a = complete(); a["outcome"] = "PARZIALE"; a["outcome_reason"] = "Prudenza"
+        self.assertTrue(any("senza lacune aperte" in e for e in validate(a)))
+
+    def test_too_many_questions(self):
+        a = sample(); a["questions"] = ["Domanda uno?", "Domanda due?", "Domanda tre?", "Domanda quattro?"]
+        self.assertTrue(any("al massimo 3 domande" in e for e in validate(a)))

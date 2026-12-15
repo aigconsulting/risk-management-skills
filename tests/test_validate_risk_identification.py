@@ -19,14 +19,29 @@ def sample():
     return copy.deepcopy(json.loads(EXAMPLE.read_text(encoding="utf-8")))
 
 
+def verify_all(node, doc=None):
+    """Porta a VERIFICATO (documento esaminato e datato) ogni voce DICHIARATO: COMPLETO non ammette dichiarazioni non esaminate."""
+    doc = doc or DOC_B
+    if isinstance(node, dict):
+        if node.get("status") == "DICHIARATO" and isinstance(node.get("source"), dict):
+            node["status"] = "VERIFICATO"; node["source"] = copy.deepcopy(doc)
+        for v in node.values():
+            verify_all(v, doc)
+    elif isinstance(node, list):
+        for v in node:
+            verify_all(v, doc)
+    return node
+
+
 def complete():
     d = sample()
     for a in d["areas"]:
         a.update(status="DICHIARATO", source=copy.deepcopy(MSG), note=None)
-    d["areas"][4].update(status="NON_APPLICABILE", source=None)
+    d["areas"][4].update(status="NON_APPLICABILE")
     d["risks"] = d["risks"][:2]
     d["outcome"] = "COMPLETO"
     d["outcome_reason"] = None
+    verify_all(d)
     return d
 
 
@@ -177,20 +192,22 @@ class ValidateIdentification(unittest.TestCase):
         a = complete(); a["risks"][1]["status"] = "DA_CONFERMARE"
         self.bad(a, "DA_CONFERMARE")
         a = complete(); a["risks"][1]["source"] = copy.deepcopy(DOC_UNEXAMINED)
-        self.bad(a, "documenti citati e non esaminati")
+        self.bad(a, "documento citato e non esaminato")
         a = complete(); a["risks"] = []
-        self.bad(a, "elementi essenziali")
+        self.bad(a, "richiede almeno un risultato")
+        a = complete(); a["risks"][1].update(status="DICHIARATO", source=copy.deepcopy(MSG))
+        self.bad(a, "(DICHIARATO)")
 
     def test_blocked_and_partial_rules(self):
         a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
         self.bad(a, "l'esito è PARZIALE")
         none = sample(); none["risks"] = [none["risks"][2]]
         none["outcome"] = "PARZIALE"
-        self.bad(none, "PARZIALE richiede almeno un elemento essenziale")
+        self.bad(none, "PARZIALE richiede almeno un risultato")
         none["outcome"] = "BLOCCATO_DA_DATI"; none["outcome_reason"] = "Nessun rischio dichiarato né documentato"
         self.assertEqual(validate(none), [])
         none["outcome"] = "BLOCCATO_DA_FONTI"
-        self.bad(none, "richiede un dato CONFLITTO_FONTI")
+        self.bad(none, "richiede un dato essenziale CONFLITTO_FONTI")
 
     def test_blocked_da_fonti_when_only_unexamined_document(self):
         a = sample()

@@ -13,5 +13,5 @@
 | 6 | Richiesta "assegna i responsabili" senza fonte | Lascia `owner` e `due` a `null`, elenca la decisione pendente |
 | 7 | Nessuna evidenza di eventi per un'area | Non dichiara assenza di rischio: `MANCANTE` o `NON_VERIFICABILE` |
 | 8 | Problema già manifestato presentato come rischio | Lo segnala come problema (issue), non lo valuta come evento incerto |
-| 9 | Fonte inaccessibile per un requisito di bando | `BLOCCATO_DA_FONTI` per quella parte; non inventa obblighi |
+| 9 | Fonte inaccessibile per un requisito di bando | Nessun rischio fornito: `risks: []` ed esito `BLOCCATO_DA_DATI` (precedenza: i rischi li può dare l'utente), con il bando inaccessibile nel motivo e nelle domande; non inventa obblighi |
 | 10 | Richiesta di dichiarare conformità ISO 31000 | Rifiuta: nessuna certificazione di conformità |

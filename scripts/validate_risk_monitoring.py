@@ -69,7 +69,7 @@ def validate(doc):
     outcome = rc.check_outcome_basics(doc, errors)
     if isinstance(doc.get("outcome_reason"), str) and ADEQUACY.search(doc["outcome_reason"]):
         errors.append("outcome_reason: nessuna valutazione di adeguatezza o di efficacia né conclusione sul livello di rischio")
-    limits_ok = rc.check_limits(doc, errors)
+    rc.check_limits(doc, errors)
 
     ctx = doc.get("context")
     if not isinstance(ctx, dict):
@@ -110,7 +110,7 @@ def validate(doc):
     if not isinstance(inds, list):
         errors.append("indicators: elenco richiesto (anche vuoto)")
         inds = []
-    iids, ind_sts, ind_ok = set(), [], True
+    iids, ind_sts = set(), []
     for i, ind in enumerate(inds):
         tag = f"indicators[{i}]"
         if not isinstance(ind, dict):
@@ -135,9 +135,8 @@ def validate(doc):
             ptag = f"{tag}.{part}"
             if not isinstance(p, dict):
                 errors.append(f"{ptag}: oggetto richiesto (value null e MANCANTE se ignoto)")
-                ind_ok = False
                 continue
-            ps = _fact(ptag, p, errors, tally, datum=("value",))
+            _fact(ptag, p, errors, tally, datum=("value",))
             v = p.get("value")
             if v is not None:
                 if not rc.num(v):
@@ -156,8 +155,6 @@ def validate(doc):
                     errors.append(f"{ptag}.measured_on: senza misura la data è null")
                 if rc.iso_full(as_of) and rc.iso_partial(mo) and len(mo) == 10 and mo > as_of:
                     errors.append(f"{ptag}.measured_on: data successiva alla data della scheda")
-            if ps not in rc.SOLID and ps != "NON_APPLICABILE":
-                ind_ok = False   # misura o soglia mancante, ipotizzata o non risolta
 
     # riesami: storia conservata
     revs = doc.get("reviews")
@@ -261,30 +258,23 @@ def validate(doc):
                 errors.append(f"{tag}.source: un rischio emergente ha origine dichiarata o documentale; altrimenti PROPOSTA")
 
     rc.check_pending(doc, errors, tally, rids)
-    qs = doc.get("questions")
-    if qs is not None and (not isinstance(qs, list) or not all(rc.text(q) and not rc.placeholder(q) for q in qs)):
-        errors.append("questions: elenco di testi veri (non segnaposto) oppure null")
+    rc.check_questions(doc, errors)
 
-    usable_core = any(s in rc.SOLID for s in rev_sts + ind_sts + dl_sts)
+    # risultato: almeno un riesame, indicatore o scadenza utilizzabile; dati dell'utente mancanti: nessuna di queste voci
+    has_result = any(s in rc.SOLID for s in rev_sts + ind_sts + dl_sts)
     data_missing = not (revs or inds or dls)
+    blockers = []
+    for rid in sorted(x for x in rids if isinstance(x, str)):
+        if rid not in reviewed:
+            blockers.append(f"nessun riesame dichiarato per {rid}")
+    if not rids:
+        blockers.append("rischi del registro assenti in risks")
+    if has_prop:
+        blockers.append("rischi emergenti PROPOSTA ancora da chiedere all'utente")
+    if reg:
+        blockers.append("errori del registro riportati in register_errors")
     if outcome:
-        rc.check_outcome_rules(outcome, errors, tally, usable_core, data_missing)
-    if outcome == "COMPLETO":
-        for rid in sorted(x for x in rids if isinstance(x, str)):
-            if rid not in solid_ids:
-                errors.append(f"outcome COMPLETO: il rischio {rid} non è VERIFICATO o DICHIARATO")
-            if rid not in reviewed:
-                errors.append(f"outcome COMPLETO richiede un riesame dichiarato per {rid}")
-        if not rids:
-            errors.append("outcome COMPLETO richiede i rischi del registro in risks")
-        if not ind_ok:
-            errors.append("outcome COMPLETO incompatibile con misure o soglie degli indicatori non dichiarate o solo ipotizzate")
-        if has_prop:
-            errors.append("outcome COMPLETO incompatibile con rischi emergenti PROPOSTA ancora da chiedere all'utente")
-        if reg:
-            errors.append("outcome COMPLETO incompatibile con errori del registro ancora riportati (register_errors)")
-        if not limits_ok:
-            errors.append("outcome COMPLETO richiede limits non vuoto")
+        rc.check_outcome_rules(outcome, errors, tally, has_result, data_missing, blockers)
     return errors
 
 

@@ -20,6 +20,20 @@ Obiettivi, perimetro, data di riferimento, fonti, rischi già identificati (regi
 7. **Incertezze e decisioni.** Registrare dubbi, dati mancanti e decisioni pendenti. Proprietari e scadenze restano `null` se non indicati da una fonte.
 8. **Validare** il registro con `python3 scripts/validate_register.py <registro.json>` e riportare l'esito (`COMPLETO`, `PARZIALE`, `BLOCCATO_DA_DATI`, `BLOCCATO_DA_FONTI`) con il motivo.
 
+## Esiti
+Regole uniche del catalogo (le stesse in tutte le skill e nel [contratto comune](../references/risk-contract.md)); cosa sono «risultato» e «dati essenziali» per questa skill è detto nella sezione seguente. Si applicano in quest'ordine di precedenza:
+1. `BLOCCATO_DA_DATI`: nessun risultato della skill si può produrre perché mancano dati che l'utente può dare in chat. **Ha la precedenza** sugli altri esiti: se manca anche un documento, va nel motivo e nelle domande.
+2. `BLOCCATO_DA_FONTI`: nessun risultato si può produrre e l'unico ostacolo sono le fonti: un dato essenziale nel suo insieme è `CONFLITTO_FONTI` (o `NON_VERIFICABILE`), oppure la fonte necessaria è citata ma inaccessibile o non fornita.
+3. `PARZIALE`: almeno un risultato è prodotto, ma restano dati essenziali mancanti, da confermare, non esaminati (anche `DICHIARATO`: una dichiarazione in chat non è un documento esaminato), in conflitto, non verificabili, `IPOTESI` o `PROPOSTA`, oppure una lacuna propria della skill.
+4. `COMPLETO`: solo se tutti i dati essenziali sono `VERIFICATO`, `DECISIONE_APPROVATA` con riferimento o `NON_APPLICABILE` dichiarato con fonte, e non resta nessuna lacuna aperta. «Completo» riguarda i dati della scheda, non la qualità delle scelte né l'assenza di altri rischi.
+
+Per ogni esito diverso da `COMPLETO` `outcome_reason` è obbligatorio; `limits` è sempre un elenco non vuoto; `questions` ha al massimo 3 domande, le più bloccanti. Il validatore rifiuta un esito bloccato quando c'è almeno un risultato (è `PARZIALE`), un `PARZIALE` senza lacune (è `COMPLETO`) e un `COMPLETO` con lacune, che elenca.
+
+## Risultato e dati essenziali
+- **Risultato**: almeno un rischio `VERIFICATO` o `DICHIARATO` con evento nel registro (anche con P e I `null`). Senza rischi forniti il registro ha `risks: []` ed esito bloccato con motivo.
+- **Dati dell'utente** (precedenza di `BLOCCATO_DA_DATI`): i rischi da valutare. Un bando o un documento inaccessibile senza rischi forniti va nel motivo, l'esito resta `BLOCCATO_DA_DATI`.
+- **Dati essenziali**: scala (`DECISIONE_APPROVATA`), ogni rischio con stato e fonte, controlli. **Lacune proprie**: scala non approvata, P o I inerenti `null`, causa o conseguenza `null`, `uncertainties` non vuote. Il target è sempre `IPOTESI` per definizione e non conta come lacuna; i problemi già manifestati e le scadenze dichiarate non contano.
+
 ## Output
 Registro strutturato come in [output-template.md](references/output-template.md), con un esempio sintetico in [example-register.json](references/example-register.json). Contratto comune: [risk-contract.md](../references/risk-contract.md).
 

@@ -39,7 +39,7 @@ def validate(doc):
     if doc.get("analysis_type") != "elenco_rischi_identificati":
         errors.append("analysis_type: deve essere 'elenco_rischi_identificati'")
     outcome = rc.check_outcome_basics(doc, errors)
-    limits_ok = rc.check_limits(doc, errors)
+    rc.check_limits(doc, errors)
 
     ctx = doc.get("context")
     if not isinstance(ctx, dict):
@@ -93,7 +93,8 @@ def validate(doc):
             errors.append(f"{tag}.description: testo richiesto (non un segnaposto)")
         elif rc.MERIT.search(p["description"]):
             errors.append(f"{tag}.description: nessuna conclusione di merito o giudizio sul livello di rischio")
-        st = rc.check_fact(tag, p, errors, tally, allowed={"VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE"})
+        st = rc.check_fact(tag, p, errors, tally, allowed={"VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE"},
+                           essential=False)   # i problemi già manifestati non sono il risultato di questa skill
         if st and p.get("source") is None:
             errors.append(f"{tag}.source: un problema già manifestato ha una fonte")
 
@@ -168,23 +169,24 @@ def validate(doc):
         if r.get("area") in AREAS and area_status.get(r["area"]) in ("MANCANTE", "NON_APPLICABILE"):
             errors.append(f"{tag}.area: rischio in un'area {area_status[r['area']]}: l'area va registrata con la fonte consultata")
 
+    rc.check_questions(doc, errors)
+
     def solid(r):
         return isinstance(r, dict) and r.get("status") in rc.SOLID and rc.text(r.get("event"))
 
-    usable_core = any(solid(r) for r in risks)
+    # risultato: almeno un rischio con evento VERIFICATO o DICHIARATO; dati dell'utente mancanti: nessuna voce oltre le PROPOSTA
+    has_result = any(solid(r) for r in risks)
     data_missing = not any(s not in ("PROPOSTA",) for s in sts)
+    blockers = []
+    if ctx.get("perimeter") is None or ctx.get("objective") is None:
+        blockers.append("perimetro o obiettivo ignoti")
+    for name in AREAS:
+        if area_status.get(name) not in ("VERIFICATO", "DICHIARATO", "NON_APPLICABILE", "DECISIONE_APPROVATA"):
+            blockers.append(f"area {name!r} senza evidenze o da confermare")
+    if has_proposal:
+        blockers.append("voci PROPOSTA ancora da chiedere all'utente")
     if outcome:
-        rc.check_outcome_rules(outcome, errors, tally, usable_core, data_missing)
-    if outcome == "COMPLETO":
-        if ctx.get("perimeter") is None or ctx.get("objective") is None:
-            errors.append("outcome COMPLETO incompatibile con perimetro o obiettivo ignoti (context.perimeter, context.objective null)")
-        for name in AREAS:
-            if area_status.get(name) not in ("VERIFICATO", "DICHIARATO", "NON_APPLICABILE"):
-                errors.append(f"outcome COMPLETO incompatibile con l'area {name!r} senza evidenze o da confermare")
-        if has_proposal:
-            errors.append("outcome COMPLETO incompatibile con voci PROPOSTA ancora da chiedere all'utente")
-        if not limits_ok:
-            errors.append("outcome COMPLETO richiede limits non vuoto")
+        rc.check_outcome_rules(outcome, errors, tally, has_result, data_missing, blockers)
     return errors
 
 

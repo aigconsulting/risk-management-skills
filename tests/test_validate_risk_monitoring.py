@@ -87,6 +87,10 @@ class ValidateMonitoring(unittest.TestCase):
         a = sample(); a["reviews"][0]["closure"] = True
         self.bad(a, "nessuna chiusura automatica")
         a["reviews"][0].update(status="DECISIONE_APPROVATA", approval_source="Verbale del comitato rischi del 2026-03-01 (citato dall'utente)")
+        self.bad(a, "approval_examined: true o false")
+        a["reviews"][0]["approval_examined"] = False
+        self.bad(a, "richiede un'avvertenza in limits")
+        a["limits"].append("Il verbale del comitato rischi del 2026-03-01 che chiude R-001 è citato dall'utente e non esaminato")
         self.assertEqual(validate(a), [])
         a["reviews"][0]["approval_source"] = None
         self.bad(a, "DECISIONE_APPROVATA senza approval_source")

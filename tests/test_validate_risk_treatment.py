@@ -93,7 +93,11 @@ class ValidateTreatment(unittest.TestCase):
         a = sample(); t = tr(a, "T-04"); t["status"] = "DECISIONE_APPROVATA"
         self.bad(a, "DECISIONE_APPROVATA senza approval_source")
         t["approval_source"] = "Dichiarazione dell'utente del 2026-03-01: il CdA ha accettato il rischio (verbale non esaminato)"
+        self.bad(a, "approval_examined: true o false")
+        t["approval_examined"] = False
         self.assertEqual(validate(a), [])
+        a["limits"] = a["limits"][:1]
+        self.bad(a, "richiede un'avvertenza in limits")
 
     def test_proposal_stays_proposal_without_approval(self):
         a = sample(); self.assertEqual(tr(a, "T-01")["status"], "PROPOSTA")
@@ -276,7 +280,7 @@ class LexicalFilters(unittest.TestCase):
     def test_quoted_quantitative_effect_needs_warning_in_limits(self):
         a = sample(); eff = tr(a, "T-02")["expected_effect"]
         eff["description"] = "Secondo l'utente il collaudo «dimezza la probabilità di guasto»"
-        a["limits"] = ["Dati sintetici di esempio"]
+        a["limits"] = [x for x in a["limits"] if "effett" not in x]
         self.assertTrue(any("avvertenza" in e for e in validate(a)))
         a["limits"].append("Gli effetti dichiarati come variazioni quantitative sono stime dell'utente, non residui né target")
         self.assertEqual(validate(a), [])

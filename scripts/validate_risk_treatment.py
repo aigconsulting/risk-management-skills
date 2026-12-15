@@ -136,13 +136,15 @@ def validate(doc):
                           "(PROPOSTA finché manca la decisione approvata con riferimento)")
         src = t.get("source")
         if src is not None:
-            rc.check_source(src, f"{tag}.source", errors, tally)
+            # l'atto di approvazione citato e non esaminato è regolato da approval_examined, non blocca come documento mancante
+            rc.check_source(src, f"{tag}.source", errors, tally if st != "DECISIONE_APPROVATA" else None)
         asrc = t.get("approval_source")
         if asrc is not None and (not rc.text(asrc) or rc.placeholder(asrc)):
             errors.append(f"{tag}.approval_source: riferimento della decisione (testo) oppure null (non un segnaposto)")
             asrc = None
         if st == "DECISIONE_APPROVATA" and not rc.text(asrc):
             errors.append(f"{tag}: DECISIONE_APPROVATA senza approval_source (l'accettazione o la scelta valgono solo con il riferimento dichiarato dall'utente)")
+        rc.check_approval(t, tag, errors, tally, st)
         if st != "DECISIONE_APPROVATA" and asrc is not None:
             errors.append(f"{tag}.approval_source: ammesso solo con DECISIONE_APPROVATA")
         if st == "NON_APPLICABILE" and src is None:
@@ -210,8 +212,7 @@ def validate(doc):
         missing = [o for o in OPTIONS if o not in by_risk.get(rid, {})]
         if missing:
             blockers.append(f"opzioni non considerate per {rid}: {missing}")
-    if outcome:
-        rc.check_outcome_rules(outcome, errors, tally, has_result, data_missing, blockers)
+    rc.finish(doc, outcome, errors, tally, has_result, data_missing, blockers)
     return errors
 
 

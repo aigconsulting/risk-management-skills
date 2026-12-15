@@ -30,6 +30,8 @@ Regole uniche del catalogo (le stesse in tutte le skill e nel [contratto comune]
 
 Per ogni esito diverso da `COMPLETO` `outcome_reason` è obbligatorio; `limits` è sempre un elenco non vuoto; `questions` ha al massimo 3 domande, le più bloccanti. Il validatore rifiuta un esito bloccato quando c'è almeno un risultato (è `PARZIALE`), un `PARZIALE` senza lacune (è `COMPLETO`) e un `COMPLETO` con lacune, che elenca.
 
+**Atto di approvazione citato e non esaminato** (delibera, verbale, decisione con data): regola unica del catalogo. Il riferimento dichiarato dall'utente basta per `DECISIONE_APPROVATA` e non impedisce `COMPLETO`; la voce porta `approval_examined: false` e `limits` contiene un'avvertenza che dica che l'atto è citato e non esaminato. Se l'atto è incollato ed esaminato, `approval_examined: true` e la fonte è il documento esaminato e datato. Un atto solo citato non è mai `VERIFICATO`, e non conta come «documento citato e non esaminato» ai fini dell'esito.
+
 ## Risultato e dati essenziali
 - **Risultato**: almeno un rischio `VERIFICATO` o `DICHIARATO` con evento.
 - **Dati dell'utente** (precedenza di `BLOCCATO_DA_DATI`): rischi dichiarati o documenti da cui ricavarli; elenco vuoto o solo voci `PROPOSTA` è `BLOCCATO_DA_DATI`. Un rischio che esiste solo in un documento citato e non fornito, o due documenti in conflitto, sono un ostacolo di fonti (`BLOCCATO_DA_FONTI`) anche se mancano perimetro o obiettivo, che non impediscono di elencare rischi.

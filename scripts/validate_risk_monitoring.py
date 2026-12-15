@@ -273,8 +273,7 @@ def validate(doc):
         blockers.append("rischi emergenti PROPOSTA ancora da chiedere all'utente")
     if reg:
         blockers.append("errori del registro riportati in register_errors")
-    if outcome:
-        rc.check_outcome_rules(outcome, errors, tally, has_result, data_missing, blockers)
+    rc.finish(doc, outcome, errors, tally, has_result, data_missing, blockers)
     return errors
 
 

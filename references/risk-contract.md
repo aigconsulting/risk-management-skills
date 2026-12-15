@@ -11,5 +11,7 @@ Regole uniche del catalogo, riportate identiche nella sezione «Esiti» di ogni 
 
 Per ogni esito diverso da `COMPLETO` `outcome_reason` è obbligatorio; `limits` è sempre un elenco non vuoto; `questions` ha al massimo 3 domande, le più bloccanti. Il validatore rifiuta un esito bloccato quando c'è almeno un risultato (è `PARZIALE`), un `PARZIALE` senza lacune (è `COMPLETO`) e un `COMPLETO` con lacune, che elenca.
 
+**Atto di approvazione citato e non esaminato** (delibera, verbale, decisione con data): regola unica del catalogo. Il riferimento dichiarato dall'utente basta per `DECISIONE_APPROVATA` e non impedisce `COMPLETO`; la voce porta `approval_examined: false` e `limits` contiene un'avvertenza che dica che l'atto è citato e non esaminato. Se l'atto è incollato ed esaminato, `approval_examined: true` e la fonte è il documento esaminato e datato. Un atto solo citato non è mai `VERIFICATO`, e non conta come «documento citato e non esaminato» ai fini dell'esito.
+
 ## Caso illustrativo
 Linea conserve: guasto durante avviamento; causa ipotizzata integrazione impianto; effetto ritardo produttivo. Con scala approvata 1–5, P=3/I=4 indice 12; dopo collaudo documentato P=2/I=4 indice 8. Senza evidenza del collaudo il secondo valore è target, non residuo verificato.

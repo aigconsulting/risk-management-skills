@@ -233,8 +233,7 @@ def validate(doc):
         blockers.append("nessun criterio di accettabilità")
     if pend:
         blockers.append("decisioni pendenti")
-    if outcome:
-        rc.check_outcome_rules(outcome, errors, tally, has_result, data_missing, blockers)
+    rc.finish(doc, outcome, errors, tally, has_result, data_missing, blockers)
     return errors
 
 

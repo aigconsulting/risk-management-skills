@@ -112,6 +112,7 @@ class Tally:
         self.unresolved = False       # MANCANTE, DA_CONFERMARE, CONFLITTO_FONTI, NON_VERIFICABILE
         self.source_flag = False      # CONFLITTO_FONTI o NON_VERIFICABILE
         self.gaps = []                # dati essenziali con stato fuori da COMPLETE_OK: «percorso (STATO)»
+        self.approval_unexamined = [] # DECISIONE_APPROVATA con atto citato e non esaminato (approval_examined false)
 
     def gap(self, label):
         self.gaps.append(label)
@@ -180,7 +181,9 @@ def check_fact(tag, obj, errors, tally, datum=(), allowed=None, extra=None, esse
     if allowed is not None and st not in allowed:
         errors.append(f"{tag}.status: {st} non ammesso qui; ammessi: {sorted(allowed)}")
     src = obj.get("source")
-    src_ok = check_source(src, f"{tag}.source", errors, tally) if src is not None else False
+    # l'atto di approvazione citato e non esaminato non è un «documento non esaminato»: lo regola approval_examined
+    src_tally = None if st == "DECISIONE_APPROVATA" else tally
+    src_ok = check_source(src, f"{tag}.source", errors, src_tally) if src is not None else False
     if st == "VERIFICATO" and not (src_ok and src.get("kind") == "documento" and src.get("examined") is True
                                    and iso_partial(src.get("date"))):
         errors.append(f"{tag}: VERIFICATO richiede un documento esaminato e datato (una dichiarazione in chat non è mai VERIFICATO)")
@@ -188,6 +191,7 @@ def check_fact(tag, obj, errors, tally, datum=(), allowed=None, extra=None, esse
         errors.append(f"{tag}: DICHIARATO richiede un riferimento (messaggio o data) in source.ref")
     if st == "DECISIONE_APPROVATA" and not src_ok:
         errors.append(f"{tag}: DECISIONE_APPROVATA richiede il riferimento dell'approvazione in source.ref")
+    check_approval(obj, tag, errors, tally, st)
     if st == "NON_APPLICABILE" and not src_ok:
         errors.append(f"{tag}: NON_APPLICABILE va dichiarato dall'utente o da un documento (source con riferimento)")
     conf = obj.get("conflict_sources")
@@ -224,6 +228,51 @@ def check_limits(doc, errors):
         errors.append("limits: elenco non vuoto di limiti e avvertenze (testo vero, non segnaposto) richiesto")
         return False
     return True
+
+
+def check_approval(obj, tag, errors, tally, status=None):
+    """Atto di approvazione (delibera, verbale) di una DECISIONE_APPROVATA: regola unica del contratto comune.
+
+    Il riferimento dichiarato dall'utente basta per DECISIONE_APPROVATA e non impedisce COMPLETO, ma la voce dice con
+    approval_examined se l'atto è stato esaminato: true solo se l'atto è in source come documento esaminato e datato;
+    false (atto citato e non esaminato) richiede un'avvertenza in limits (check_approval_limits).
+    """
+    st = obj.get("status") if status is None else status
+    ae = obj.get("approval_examined")
+    if st != "DECISIONE_APPROVATA":
+        if ae is not None:
+            errors.append(f"{tag}.approval_examined: ammesso solo con DECISIONE_APPROVATA")
+        return
+    if not isinstance(ae, bool):
+        errors.append(f"{tag}.approval_examined: true o false richiesto con DECISIONE_APPROVATA (l'atto di approvazione citato "
+                      "è stato esaminato?)")
+        return
+    src = obj.get("source")
+    examined_doc = (isinstance(src, dict) and src.get("kind") == "documento" and src.get("examined") is True
+                    and iso_partial(src.get("date")))
+    if ae and not examined_doc:
+        errors.append(f"{tag}.approval_examined: true solo se l'atto di approvazione è in source come documento esaminato e datato")
+    if not ae:
+        if isinstance(src, dict) and src.get("kind") == "documento" and src.get("examined") is True:
+            errors.append(f"{tag}.approval_examined: l'atto in source è stato esaminato: true")
+        tally.approval_unexamined.append(tag)
+
+
+def check_approval_limits(doc, errors, tally):
+    """Un atto di approvazione citato e non esaminato va dichiarato in limits («… citato e non esaminato»)."""
+    if not tally.approval_unexamined:
+        return
+    lim = doc.get("limits")
+    if not (isinstance(lim, list) and any(isinstance(x, str) and re.search(r"non esaminat", x, re.IGNORECASE) for x in lim)):
+        errors.append("limits: un atto di approvazione citato e non esaminato (approval_examined false in "
+                      f"{', '.join(tally.approval_unexamined[:3])}) richiede un'avvertenza in limits che lo dica («… non esaminato»)")
+
+
+def finish(doc, outcome, errors, tally, has_result, data_missing, blockers=()):
+    """Controlli finali comuni: avvertenza per gli atti di approvazione non esaminati e regole sull'esito."""
+    check_approval_limits(doc, errors, tally)
+    if outcome:
+        check_outcome_rules(outcome, errors, tally, has_result, data_missing, blockers)
 
 
 def check_outcome_basics(doc, errors):

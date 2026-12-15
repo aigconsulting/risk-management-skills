@@ -185,8 +185,7 @@ def validate(doc):
             blockers.append(f"area {name!r} senza evidenze o da confermare")
     if has_proposal:
         blockers.append("voci PROPOSTA ancora da chiedere all'utente")
-    if outcome:
-        rc.check_outcome_rules(outcome, errors, tally, has_result, data_missing, blockers)
+    rc.finish(doc, outcome, errors, tally, has_result, data_missing, blockers)
     return errors
 
 

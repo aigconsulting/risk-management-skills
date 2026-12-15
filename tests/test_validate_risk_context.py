@@ -41,6 +41,8 @@ def complete():
     c = d["context"]
     c["scale"].update(status="DECISIONE_APPROVATA", note=None,
                       source={"kind": "messaggio_utente", "ref": "delibera del CdA del 2025-11-10 citata dall'utente", "date": "2025-11-10", "examined": False})
+    c["scale"]["approval_examined"] = False
+    d["limits"].append("La delibera del CdA del 2025-11-10 che approva la scala è citata dall'utente e non esaminata")
     c["impact_basis"].update(dimension="tempo", unit="giorni", reference_period=12, reference_period_unit="mese", status="DICHIARATO",
                              source=copy.deepcopy(MSG))
     c["acceptance_criteria"] = [{"id": "C-01", "description": "Escalation al comitato oltre la soglia indicata", "threshold_value": 12,
@@ -310,3 +312,30 @@ class UniqueOutcomes(unittest.TestCase):
     def test_too_many_questions(self):
         a = sample(); a["questions"] = ["Domanda uno?", "Domanda due?", "Domanda tre?", "Domanda quattro?"]
         self.assertTrue(any("al massimo 3 domande" in e for e in validate(a)))
+
+
+class ApprovalAct(unittest.TestCase):
+    """Atto di approvazione citato e non esaminato: regola unica del contratto comune (tema 6)."""
+
+    def test_cited_act_allows_complete_with_flag_and_limit(self):
+        a = complete(); self.assertEqual(validate(a), [])
+        del a["context"]["scale"]["approval_examined"]
+        self.assertTrue(any("approval_examined: true o false" in e for e in validate(a)))
+        a = complete(); a["limits"] = [x for x in a["limits"] if "non esaminat" not in x]
+        self.assertTrue(any("richiede un'avvertenza in limits" in e for e in validate(a)))
+
+    def test_examined_act_is_a_dated_examined_document(self):
+        a = complete(); a["context"]["scale"]["approval_examined"] = True
+        self.assertTrue(any("true solo se l'atto" in e for e in validate(a)))
+        a["context"]["scale"]["source"] = copy.deepcopy(DOC_A)
+        self.assertEqual(validate(a), [])
+        a["context"]["scale"]["approval_examined"] = False
+        self.assertTrue(any("è stato esaminato: true" in e for e in validate(a)))
+
+    def test_cited_act_as_unexamined_document_does_not_block_complete(self):
+        a = complete(); a["context"]["scale"]["source"] = copy.deepcopy(DOC_UNEXAMINED)
+        self.assertEqual(validate(a), [])
+
+    def test_flag_only_with_approved_decision(self):
+        a = sample(); a["context"]["scale"]["approval_examined"] = False
+        self.assertTrue(any("ammesso solo con DECISIONE_APPROVATA" in e for e in validate(a)))

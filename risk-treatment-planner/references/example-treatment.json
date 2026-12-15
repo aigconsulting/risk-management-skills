@@ -5,7 +5,8 @@
   "limits": [
     "Dati sintetici di esempio, non riferiti a un'organizzazione reale",
     "Le opzioni sono proposte di lavoro: la scelta, l'accettazione e l'assegnazione spettano all'organizzazione",
-    "Nessun rischio residuo o target: la valutazione è di risk-assessment"
+    "Nessun rischio residuo o target: la valutazione è di risk-assessment",
+    "Il verbale del comitato del 2026-02-25 che approva il collaudo di R-001 è citato dall'utente e non esaminato (approval_examined false)"
   ],
   "context": {
     "as_of": "2026-03-01",
@@ -46,6 +47,7 @@
       "status": "PROPOSTA",
       "source": null,
       "approval_source": null,
+      "approval_examined": null,
       "owner": null,
       "due": null,
       "dependencies": null,
@@ -77,6 +79,7 @@
         "examined": false
       },
       "approval_source": "Verbale del comitato di progetto del 2026-02-25, citato dall'utente (verbale non esaminato)",
+      "approval_examined": false,
       "owner": null,
       "due": null,
       "dependencies": [
@@ -115,6 +118,7 @@
       "status": "PROPOSTA",
       "source": null,
       "approval_source": null,
+      "approval_examined": null,
       "owner": null,
       "due": null,
       "dependencies": null,
@@ -141,6 +145,7 @@
       "status": "PROPOSTA",
       "source": null,
       "approval_source": null,
+      "approval_examined": null,
       "owner": null,
       "due": null,
       "dependencies": null,
@@ -172,6 +177,7 @@
         "examined": false
       },
       "approval_source": null,
+      "approval_examined": null,
       "owner": null,
       "due": null,
       "dependencies": null,
@@ -198,6 +204,7 @@
       "status": "PROPOSTA",
       "source": null,
       "approval_source": null,
+      "approval_examined": null,
       "owner": null,
       "due": null,
       "dependencies": null,

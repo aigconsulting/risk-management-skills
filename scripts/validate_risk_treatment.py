@@ -56,6 +56,14 @@ def _txt(obj, key, tag, errors, required=False, quotes=False):
     return isinstance(v, str) and QUANT.search(v) is not None
 
 
+def _inherit(part, t, st):
+    """Costo o effetto NON_APPLICABILE di un'opzione NON_APPLICABILE: vale la fonte che dichiara l'opzione non praticabile."""
+    if st == "NON_APPLICABILE" and isinstance(part, dict) and part.get("status") == "NON_APPLICABILE" and part.get("source") is None \
+            and isinstance(t.get("source"), dict):
+        return dict(part, source=t["source"])
+    return part
+
+
 def validate(doc):
     errors = []
     if not isinstance(doc, dict):
@@ -160,7 +168,7 @@ def validate(doc):
         if not isinstance(cost, dict):
             errors.append(f"{tag}.cost: oggetto {{value, unit, status, source, note}} richiesto (value null e MANCANTE se ignoto)")
         else:
-            cs = rc.check_fact(f"{tag}.cost", cost, errors, tally, datum=("value",), extra=CLAIM_ALL)
+            cs = rc.check_fact(f"{tag}.cost", _inherit(cost, t, st), errors, tally, datum=("value",), extra=CLAIM_ALL)
             v, u = cost.get("value"), cost.get("unit")
             if v is not None:
                 if not rc.num(v) or v < 0:
@@ -200,7 +208,7 @@ def validate(doc):
         if not isinstance(eff, dict):
             errors.append(f"{tag}.expected_effect: oggetto {{description, status, source, note}} richiesto (description null e MANCANTE se ignoto)")
         else:
-            rc.check_fact(f"{tag}.expected_effect", eff, errors, tally, datum=("description",), extra=CLAIM_ALL)
+            rc.check_fact(f"{tag}.expected_effect", _inherit(eff, t, st), errors, tally, datum=("description",), extra=CLAIM_ALL)
             if _txt(eff, "description", f"{tag}.expected_effect", errors, quotes=True):
                 quoted_quant = True
             if eff.get("description") is not None and eff.get("source") is None:

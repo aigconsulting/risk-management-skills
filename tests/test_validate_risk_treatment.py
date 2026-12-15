@@ -321,3 +321,13 @@ class SharedItemsAndQuotes(unittest.TestCase):
         self.assertEqual(validate(a), [])
         c["status"] = "VERIFICATO"
         self.assertTrue(any("VERIFICATO richiede un documento esaminato" in e for e in validate(a)))
+
+
+class NotApplicableOption(unittest.TestCase):
+    def test_cost_and_effect_inherit_the_source_of_a_not_applicable_option(self):
+        a = sample(); t = tr(a, "T-06")
+        t.update(status="NON_APPLICABILE", source=copy.deepcopy(MSG))
+        t["cost"].update(status="NON_APPLICABILE", note=None); t["expected_effect"].update(status="NON_APPLICABILE")
+        self.assertEqual(validate(a), [])
+        t["source"] = None
+        self.assertTrue(any("NON_APPLICABILE cita la dichiarazione" in e for e in validate(a)))

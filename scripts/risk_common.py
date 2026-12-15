@@ -149,7 +149,8 @@ def check_text(obj, key, tag, errors, required=False, extra=None, quotes=False, 
     """Testo non segnaposto e senza conclusioni di merito (né frasi del filtro `extra`); null ammesso se non obbligatorio.
 
     quotes: il testo dell'utente citato fra «» non si scansiona (vale per note, change, evidence ed effetti dichiarati).
-    datum: il campo è un dato (evento, descrizione, esito); rifiuta anche le frasi-segnaposto dentro il testo.
+    datum: il campo è un dato (evento, descrizione, esito); rifiuta anche le frasi-segnaposto dentro il testo, salvo che la
+    voce abbia stato MANCANTE, NON_APPLICABILE o CONFLITTO_FONTI (la descrizione nomina allora il dato che manca).
     """
     v = obj.get(key)
     if v is None:
@@ -160,7 +161,8 @@ def check_text(obj, key, tag, errors, required=False, extra=None, quotes=False, 
         errors.append(f"{tag}.{key}: testo oppure null se non fornito (non un segnaposto)")
         return
     scan = unquoted(v) if quotes else v
-    if datum and PLACEHOLDER_PHRASE.search(v):
+    # con MANCANTE, NON_APPLICABILE o CONFLITTO_FONTI la descrizione dice quale dato manca: lì la frase è ammessa
+    if datum and obj.get("status") not in NO_VALUE and PLACEHOLDER_PHRASE.search(v):
         errors.append(f"{tag}.{key}: un dato ignoto è null con il suo stato e una nota, non un testo che descrive l'assenza "
                       "(«non descritto», «indicato solo con l'identificativo»)")
     elif MERIT.search(scan):

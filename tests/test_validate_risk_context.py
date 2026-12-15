@@ -383,3 +383,12 @@ class Candidates(unittest.TestCase):
     def test_second_hand_scale(self):
         a = sample(); a["context"]["scale"]["source"]["reported_by"] = "Direttore, secondo l'utente"
         self.assertEqual(validate(a), [])
+
+
+class MissingItemLabels(unittest.TestCase):
+    def test_missing_item_may_name_what_is_missing(self):
+        a = sample(); a["context"]["stakeholders"] = [{"id": "P-01", "description": "Interessati non indicati dall'utente",
+                                                       "status": "MANCANTE", "source": None, "note": None}]
+        self.assertEqual(validate(a), [])
+        a["context"]["stakeholders"][0].update(status="DICHIARATO", source=copy.deepcopy(MSG))
+        self.assertTrue(any("un dato ignoto è null" in e for e in validate(a)))

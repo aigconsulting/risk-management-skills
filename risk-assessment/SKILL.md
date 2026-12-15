@@ -59,6 +59,8 @@ Chiavi del registro JSON (le altre sono segnalate):
 - Nessuna azione esterna né accettazione automatica del rischio: l'accettazione è una `DECISIONE_APPROVATA` dell'organizzazione.
 - Non dichiarare conformità a ISO 31000 o ad altri standard.
 - Distinguere la metodologia generale dai requisiti specifici dei finanziamenti, che restano nei cataloghi funding.
+- Obiettivo, perimetro, date e descrizioni solo come detti dall'utente o dai documenti esaminati: niente obiettivi riformulati o dedotti dai rischi, niente date ricavate da scadenze, nomi di piani o dalla data della scheda. Non copiare testo dagli esempi sintetici (`references/example-*.json`): servono a mostrare la forma, non il contenuto.
+- Nessuna affermazione su norme o standard tratta dalla memoria (per esempio su cosa preveda ISO 31000): si rinvia alla fonte ufficiale indicata nel contratto comune.
 
 ## Stato di maturità
 Pilota. Scala di lavoro non approvata. I casi di [test-cases.md](references/test-cases.md) sono stati eseguiti una volta con un agente a cui era stata fornita solo la skill ([eval-results.md](references/eval-results.md)); la revisione umana del giudizio resta necessaria.

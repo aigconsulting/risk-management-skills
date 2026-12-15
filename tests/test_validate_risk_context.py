@@ -47,12 +47,17 @@ def complete():
                              source=copy.deepcopy(MSG))
     c["acceptance_criteria"] = [{"id": "C-01", "description": "Escalation al comitato oltre la soglia indicata", "threshold_value": 12,
                                  "threshold_unit": "indice P x I", "status": "DICHIARATO", "source": copy.deepcopy(MSG), "note": None}]
+    c["time_horizon"]["end"].update(date="2027-12-31", status="DICHIARATO", source=copy.deepcopy(MSG), note=None)
     d["outcome"] = "COMPLETO"
     d["outcome_reason"] = None
     d["pending_decisions"] = []
     d["questions"] = None
     verify_all(d)
     return d
+
+
+def complete_with(change):
+    d = complete(); change(d); return d
 
 
 class ValidateContext(unittest.TestCase):
@@ -96,15 +101,15 @@ class ValidateContext(unittest.TestCase):
         self.bad(a, "non è un documento esaminato")
 
     def test_conflict_needs_two_examined_documents_and_null_datum(self):
-        a = sample(); h = a["context"]["time_horizon"]
-        h.update(start=None, end=None, status="CONFLITTO_FONTI", source=None, conflict_sources=[copy.deepcopy(DOC_A), copy.deepcopy(DOC_B)])
+        a = sample(); h = a["context"]["time_horizon"]["start"]
+        h.update(date=None, status="CONFLITTO_FONTI", source=None, conflict_sources=[copy.deepcopy(DOC_A), copy.deepcopy(DOC_B)])
         a["outcome_reason"] = "Orizzonte in conflitto fra due documenti"
         self.assertEqual(validate(a), [])
         h["conflict_sources"] = [copy.deepcopy(DOC_A), copy.deepcopy(DOC_A)]
         self.bad(a, "almeno due fonti documentali distinte")
         h["conflict_sources"] = [copy.deepcopy(DOC_A), copy.deepcopy(MSG)]
         self.bad(a, "almeno due fonti documentali distinte")
-        h["conflict_sources"] = [copy.deepcopy(DOC_A), copy.deepcopy(DOC_B)]; h["start"] = "2026-03"
+        h["conflict_sources"] = [copy.deepcopy(DOC_A), copy.deepcopy(DOC_B)]; h["date"] = "2026-03"
         self.bad(a, "il dato deve essere null")
 
     def test_unknown_is_null_never_placeholder(self):
@@ -115,7 +120,7 @@ class ValidateContext(unittest.TestCase):
             self.bad(a, "segnaposto")
         a = sample(); a["context"]["objectives"][0]["description"] = "N/A"
         self.bad(a, "non un segnaposto")
-        a = sample(); a["context"]["time_horizon"]["start"] = "da definire"
+        a = sample(); a["context"]["time_horizon"]["start"]["date"] = "da definire"
         self.bad(a, "mai testo libero")
 
     def test_short_legitimate_description_is_accepted(self):
@@ -125,20 +130,40 @@ class ValidateContext(unittest.TestCase):
         self.assertEqual(validate(a), [])
 
     def test_null_datum_requires_missing_status(self):
-        a = sample(); a["context"]["time_horizon"].update(start=None, end=None)
+        a = sample(); a["context"]["time_horizon"]["start"]["date"] = None
         self.bad(a, "dato null richiede stato MANCANTE")
-        a["context"]["time_horizon"].update(status="MANCANTE", source=None)
+        a["context"]["time_horizon"]["start"].update(status="MANCANTE", source=None)
         self.assertEqual(validate(a), [])
-        a["context"]["time_horizon"]["start"] = "2026-03"
+        a["context"]["time_horizon"]["start"]["date"] = "2026-03"
         self.bad(a, "il dato deve essere null")
 
     def test_partial_and_inverted_dates(self):
-        a = sample(); a["context"]["time_horizon"].update(start="2026", end="2027-06")
+        a = sample(); h = a["context"]["time_horizon"]
+        h["end"].update(date="2027-06", status="DICHIARATO", source=copy.deepcopy(MSG), note=None)
+        h["start"]["date"] = "2026"
         self.assertEqual(validate(a), [])
-        a["context"]["time_horizon"].update(start="2028", end="2027-06")
+        h["start"]["date"] = "2028"
         self.bad(a, "la fine precede l'inizio")
-        a["context"]["time_horizon"].update(start="2026-13", end="2027")
-        self.bad(a, "time_horizon.start")
+        h["start"]["date"] = "2026-13"
+        self.bad(a, "time_horizon.start.date")
+
+    def test_start_and_end_have_separate_status(self):
+        """Tema 7: fine dichiarata e inizio mancante sono registrabili (CD 01)."""
+        a = sample(); h = a["context"]["time_horizon"]
+        h["start"].update(date=None, status="MANCANTE", source=None)
+        h["end"].update(date="2027-06", status="DICHIARATO", source=copy.deepcopy(MSG), note=None)
+        self.assertEqual(validate(a), [])
+        self.bad(complete_with(lambda c: c["context"]["time_horizon"]["start"].update(date=None, status="MANCANTE", source=None)),
+                 "orizzonte senza inizio e fine")
+
+    def test_objective_deadline_is_not_the_horizon(self):
+        """Tema 7: la scadenza dell'obiettivo ha il suo campo e non diventa la fine dell'orizzonte."""
+        a = sample(); h = a["context"]["time_horizon"]
+        h["start"].update(date=None, status="MANCANTE", source=None)
+        h["end"].update(date="2027-12", status="DA_CONFERMARE", source=copy.deepcopy(MSG), note=None)
+        self.bad(a, "una scadenza non è l'orizzonte")
+        a = sample(); a["context"]["scope"]["included"][0]["due"] = "2027-12"
+        self.bad(a, "solo per gli obiettivi")
 
     def test_scale_levels_and_proposal(self):
         a = sample(); a["context"]["scale"]["probability"] = [1, 2, 2]
@@ -237,7 +262,7 @@ class ValidateContext(unittest.TestCase):
         self.bad(a, "documento citato e non esaminato")
         a = complete(); a["context"]["stakeholders"] = []
         self.bad(a, "interessato")
-        a = complete(); a["context"]["time_horizon"].update(end=None)
+        a = complete(); a["context"]["time_horizon"]["end"].update(date=None, status="MANCANTE", source=None)
         self.bad(a, "orizzonte")
 
     def test_complete_allows_not_applicable_exclusion(self):

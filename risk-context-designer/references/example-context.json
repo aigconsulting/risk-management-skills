@@ -1,7 +1,7 @@
 {
   "analysis_type": "scheda_contesto_rischio",
   "outcome": "PARZIALE",
-  "outcome_reason": "Scala dichiarata ma senza riferimento di approvazione, criteri di accettabilità MANCANTI, base dell'impatto non definita e decisioni pendenti",
+  "outcome_reason": "Fine dell'orizzonte non indicata, scala dichiarata ma senza riferimento di approvazione, criteri di accettabilità MANCANTI, base dell'impatto non definita e decisioni pendenti",
   "limits": [
     "Dati sintetici di esempio, non riferiti a un'organizzazione reale",
     "La scheda registra contesto e scala come dichiarati: non li valuta né li approva",
@@ -12,16 +12,17 @@
     "as_of": "2026-03-01",
     "organization": "Impresa conserviera demo (dato sintetico)",
     "time_horizon": {
-      "start": "2026-03",
-      "end": "2027-12",
-      "status": "DICHIARATO",
-      "source": {"kind": "messaggio_utente", "ref": "messaggio dell'utente del 2026-03-01", "date": "2026-03-01", "examined": false},
-      "note": null
+      "start": {"date": "2026-03", "status": "DICHIARATO",
+                "source": {"kind": "messaggio_utente", "ref": "messaggio dell'utente del 2026-03-01", "date": "2026-03-01", "examined": false},
+                "note": null},
+      "end": {"date": null, "status": "MANCANTE", "source": null,
+              "note": "L'utente indica solo la scadenza dell'obiettivo, che non è la fine dell'orizzonte"}
     },
     "objectives": [
       {
         "id": "O-01",
-        "description": "Avviare la nuova linea conserve nel periodo concordato",
+        "description": "Avviare la nuova linea conserve (dato sintetico)",
+        "due": "2027-12",
         "status": "DICHIARATO",
         "source": {"kind": "messaggio_utente", "ref": "messaggio dell'utente del 2026-03-01", "date": "2026-03-01", "examined": false},
         "note": null
@@ -93,6 +94,7 @@
   ],
   "questions": [
     "Esiste una delibera o un documento di approvazione della scala? Qual è il suo riferimento?",
-    "In quale unità e su quale periodo di riferimento si misura l'impatto (tempo, costo, qualità)?"
+    "In quale unità e su quale periodo di riferimento si misura l'impatto (tempo, costo, qualità)?",
+    "Quando finisce l'orizzonte della valutazione (la scadenza dell'obiettivo non basta)?"
   ]
 }

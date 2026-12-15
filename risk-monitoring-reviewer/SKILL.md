@@ -57,5 +57,8 @@ Le voci di `reviews` hanno chiavi compatibili con il campo `reviews` del registr
 ## Guardrail
 Non inventare evidenze, misure, indicatori, soglie, scadenze, chiusure o fonti. Non riscrivere la storia delle valutazioni. Non elevare stati per inferenza. Non valutare l'adeguatezza dei controlli né concludere sul livello di rischio. Dove servono fonti ufficiali (verbali, rapporti, registri, delibere, norme applicabili) indicare la categoria di fonte da consultare, non numeri. Nessun parere né consulenza legale o finanziaria; nessuna dichiarazione di conformità. Nessuna azione esterna (nessun invio di promemoria, nessuna convocazione).
 
+- Obiettivo, perimetro, date e descrizioni solo come detti dall'utente o dai documenti esaminati: niente obiettivi riformulati o dedotti dai rischi, niente date ricavate da scadenze, nomi di piani o dalla data della scheda. Non copiare testo dagli esempi sintetici (`references/example-*.json`): servono a mostrare la forma, non il contenuto.
+- Nessuna affermazione su norme o standard tratta dalla memoria (per esempio su cosa preveda ISO 31000): si rinvia alla fonte ufficiale indicata nel contratto comune.
+
 ## Stato di maturità
 Pilota. Casi di prova definiti, non ancora eseguiti con un agente isolato.

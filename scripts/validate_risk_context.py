@@ -53,6 +53,8 @@ def _items(label, items, errors, tally, ids, prefix, allow_na=True):
         else:
             ids.add(iid)
         rc.check_text(it, "description", tag, errors, required=True, datum=True)
+        if "due" in it and (prefix != "O" or (it["due"] is not None and not rc.iso_partial(it["due"]))):
+            errors.append(f"{tag}.due: solo per gli obiettivi, data AAAA, AAAA-MM o AAAA-MM-GG detta dall'utente oppure null")
         st = rc.check_fact(tag, it, errors, tally)
         if st == "NON_APPLICABILE" and not allow_na:
             errors.append(f"{tag}.status: NON_APPLICABILE non ammesso qui")
@@ -186,16 +188,30 @@ def validate(doc):
 
     hz = ctx.get("time_horizon")
     hz_ok = False
-    if not isinstance(hz, dict):
-        errors.append("context.time_horizon: oggetto {start, end, status, source, note} richiesto (valori null se ignoti)")
+    if not isinstance(hz, dict) or set(hz) - {"start", "end"}:
+        errors.append("context.time_horizon: oggetto {start, end} richiesto, ciascuno {date, status, source, note} "
+                      "(date null e MANCANTE se ignote)")
     else:
+        ends = {}
         for k in ("start", "end"):
-            if hz.get(k) is not None and not rc.iso_partial(hz[k]):
-                errors.append(f"context.time_horizon.{k}: data AAAA, AAAA-MM o AAAA-MM-GG oppure null (mai testo libero)")
-        if rc.iso_partial(hz.get("start")) and rc.iso_partial(hz.get("end")) and _norm(hz["start"]) > _norm(hz["end"]):
-            errors.append("context.time_horizon: la fine precede l'inizio")
-        st = rc.check_fact("context.time_horizon", hz, errors, tally, datum=("start", "end"))
-        hz_ok = st in rc.SOLID and hz.get("start") is not None and hz.get("end") is not None
+            b = hz.get(k)
+            tag = f"context.time_horizon.{k}"
+            if not isinstance(b, dict):
+                errors.append(f"{tag}: oggetto {{date, status, source, note}} richiesto (date null e MANCANTE se ignota)")
+                continue
+            if b.get("date") is not None and not rc.iso_partial(b["date"]):
+                errors.append(f"{tag}.date: data AAAA, AAAA-MM o AAAA-MM-GG oppure null (mai testo libero)")
+            ends[k] = (rc.check_fact(tag, b, errors, tally, datum=("date",)), b.get("date"))
+        if all(k in ends for k in ("start", "end")):
+            (s_st, s_d), (e_st, e_d) = ends["start"], ends["end"]
+            if rc.iso_partial(s_d) and rc.iso_partial(e_d) and _norm(s_d) > _norm(e_d):
+                errors.append("context.time_horizon: la fine precede l'inizio")
+            hz_ok = s_st in rc.SOLID and e_st in rc.SOLID and s_d is not None and e_d is not None
+            # una scadenza dell'obiettivo non è l'orizzonte: fine uguale alla scadenza con inizio ignoto = dato dedotto
+            dues = {o.get("due") for o in (ctx.get("objectives") or []) if isinstance(o, dict) and o.get("due")}
+            if e_d is not None and e_d in dues and s_d is None:
+                errors.append("context.time_horizon.end: coincide con la scadenza di un obiettivo e l'inizio è ignoto: una scadenza "
+                              "non è l'orizzonte (start ed end null con MANCANTE e una domanda, salvo che l'utente dica la fine)")
 
     scale_st, scale_ok = _scale(ctx.get("scale"), errors, tally)
     ib_st, ib_full = _impact_basis(ctx.get("impact_basis"), errors, tally)

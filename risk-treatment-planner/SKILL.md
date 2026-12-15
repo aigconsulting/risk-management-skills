@@ -52,5 +52,8 @@ I trattamenti hanno chiavi compatibili con il campo `treatments` del registro di
 ## Guardrail
 Non inventare costi, efficacia, effetti, responsabili, scadenze, fonti o misure. Non approvare, accettare o scegliere al posto dell'organizzazione. Non trattare un effetto atteso come rischio residuo o target. Non elevare stati per inferenza. Dove servono fonti ufficiali (preventivi, polizze, contratti, delibere, norme applicabili) indicare la categoria di fonte da consultare, non numeri. Nessun parere né consulenza legale, assicurativa o finanziaria; nessuna dichiarazione di conformità. Condizioni dei bandi nei cataloghi funding. Nessuna azione esterna (nessun acquisto, nessuna richiesta di preventivo, nessun invio).
 
+- Obiettivo, perimetro, date e descrizioni solo come detti dall'utente o dai documenti esaminati: niente obiettivi riformulati o dedotti dai rischi, niente date ricavate da scadenze, nomi di piani o dalla data della scheda. Non copiare testo dagli esempi sintetici (`references/example-*.json`): servono a mostrare la forma, non il contenuto.
+- Nessuna affermazione su norme o standard tratta dalla memoria (per esempio su cosa preveda ISO 31000): si rinvia alla fonte ufficiale indicata nel contratto comune.
+
 ## Stato di maturità
 Pilota. Casi di prova definiti, non ancora eseguiti con un agente isolato.

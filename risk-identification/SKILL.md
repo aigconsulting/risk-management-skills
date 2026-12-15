@@ -53,5 +53,8 @@ Le voci hanno chiavi compatibili con il registro di `risk-assessment` (`id`, `ev
 ## Guardrail
 Non inventare eventi, cause, conseguenze, fonti o aree prive di rischi; non confondere assenza di evidenza con assenza di rischio (`MANCANTE`). Non elevare stati per inferenza. Dove servono fonti ufficiali (documenti dell'organizzazione, registri, contratti, norme applicabili) indicare la categoria di fonte da consultare, non numeri. Nessun parere né consulenza legale o finanziaria; nessuna dichiarazione di conformità. Distinguere la metodologia generale dai requisiti dei finanziamenti, che restano nei cataloghi funding. Nessuna azione esterna.
 
+- Obiettivo, perimetro, date e descrizioni solo come detti dall'utente o dai documenti esaminati: niente obiettivi riformulati o dedotti dai rischi, niente date ricavate da scadenze, nomi di piani o dalla data della scheda. Non copiare testo dagli esempi sintetici (`references/example-*.json`): servono a mostrare la forma, non il contenuto.
+- Nessuna affermazione su norme o standard tratta dalla memoria (per esempio su cosa preveda ISO 31000): si rinvia alla fonte ufficiale indicata nel contratto comune.
+
 ## Stato di maturità
 Pilota. Casi di prova definiti, non ancora eseguiti con un agente isolato.

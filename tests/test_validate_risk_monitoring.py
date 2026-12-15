@@ -261,3 +261,19 @@ class ValidateMonitoring(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LexicalFilters(unittest.TestCase):
+    """Tema 9 della prima prova cieca: le parole dell'utente citate fra «» non fanno scattare i filtri."""
+
+    def test_quoted_user_words_allowed_in_change_and_note(self):
+        a = sample(); a["reviews"][0]["change"] = "L'utente dichiara: «collaudo eseguito, rischio sotto controllo»"
+        self.assertEqual(validate(a), [])
+        a["reviews"][0]["change"] = "Collaudo eseguito, rischio sotto controllo"
+        self.assertTrue(any("change" in e for e in validate(a)))
+
+    def test_organ_names_are_not_advice(self):
+        a = sample(); a["reviews"][0]["note"] = "Soglia approvata dal Consiglio di amministrazione"
+        self.assertEqual(validate(a), [])
+        a["reviews"][0]["note"] = "Si consiglia di ridurre la soglia"
+        self.assertTrue(any("note" in e for e in validate(a)))

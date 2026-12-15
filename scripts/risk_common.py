@@ -29,11 +29,22 @@ PLACEHOLDER = re.compile(
     r"non (indicat[oa]|fornit[oa]|disponibile|specificat[oa]|noto|nota)|da (definire|indicare|compilare))\s*\.?\s*$",
     re.IGNORECASE)
 # Conclusioni di merito, garanzie, pareri, dichiarazioni di conformità e giudizi sul livello di rischio: mai nei campi.
+# «consigli…» non scatta sul nome di un organo: né «Consiglio»/«Consigli» con l'iniziale maiuscola come parola intera, né
+# «consiglio» seguito da «di amministrazione», «direttivo» e simili. «Consigliamo», «consigliato», «ti consiglio» restano vietati.
+ORGANS = r"(?:di\s+amministrazione|d'amministrazione|direttivo|di\s+gestione|di\s+sorveglianza|generale|comunale|regionale|di\s+stato|dei\s+ministri)"
 MERIT = re.compile(
-    r"\b(garantit\w*|consigli\w*|raccomand\w*|parere|sicuramente|ottimale|conviene|migliore|migliori|preferibile|"
-    r"da preferire|conform[ei] a|certificazione di conformit\w+|certificato di conformit\w+|"
-    r"rischio\s+(alto|medio|basso|elevato|critico|trascurabile|accettabile|tollerabile)|livello di rischio|"
+    r"\b(garantit\w*|(?!(?-i:Consigli(?:o)?\b))consigli\w*\b(?!\s+" + ORGANS + r")|raccomand\w*|parere|sicuramente|ottimale|conviene|migliore|migliori|"
+    r"preferibile|da preferire|conform[ei] a|certificazione di conformit\w+|certificato di conformit\w+|"
+    r"rischio\s+(alto|medio|basso|elevato|critico|trascurabile|accettabile|tollerabile|null[oa]|assente|inesistente)|livello di rischio|"
     r"sotto controllo|priorit[aà]\s+(alta|bassa|massima))\b",
+    re.IGNORECASE)
+# Testo dell'utente citato fra «»: nei campi che ammettono citazioni (note, change, evidence, effetto dichiarato) non si scansiona.
+QUOTED = re.compile(r"«[^»]*»")
+# Frasi-segnaposto dentro un testo (non solo come valore intero): un dato ignoto è null con il suo stato, non una descrizione.
+PLACEHOLDER_PHRASE = re.compile(
+    r"\b(non descritt\w+|non (?:ancora )?(?:indicat|specificat|fornit|precisat)\w+ (?:dall'utente|nel messaggio)|"
+    r"indicat\w+ (?:dall'utente )?solo con (?:l'|il |la |un |una )?(?:identificativo|codice|sigla|id\b|numero)|"
+    r"(?:evento|descrizione|data) (?:ignot[oa]|non not[oa]|sconosciut[oa]|da (?:definire|descrivere|indicare|precisare)))",
     re.IGNORECASE)
 FORBIDDEN_COMMON = {
     "fascia", "rating", "band", "bands", "livello_rischio", "risk_level", "expected_loss", "perdita_attesa",
@@ -115,8 +126,17 @@ def check_source(src, tag, errors, tally=None):
     return True
 
 
-def check_text(obj, key, tag, errors, required=False, extra=None):
-    """Testo non segnaposto e senza conclusioni di merito (né frasi del filtro `extra`); null ammesso se non obbligatorio."""
+def unquoted(v):
+    """Il testo senza le citazioni dell'utente fra «»."""
+    return QUOTED.sub("«»", v) if isinstance(v, str) else v
+
+
+def check_text(obj, key, tag, errors, required=False, extra=None, quotes=False, datum=False):
+    """Testo non segnaposto e senza conclusioni di merito (né frasi del filtro `extra`); null ammesso se non obbligatorio.
+
+    quotes: il testo dell'utente citato fra «» non si scansiona (vale per note, change, evidence ed effetti dichiarati).
+    datum: il campo è un dato (evento, descrizione, esito); rifiuta anche le frasi-segnaposto dentro il testo.
+    """
     v = obj.get(key)
     if v is None:
         if required:
@@ -124,10 +144,15 @@ def check_text(obj, key, tag, errors, required=False, extra=None):
         return
     if not text(v) or placeholder(v):
         errors.append(f"{tag}.{key}: testo oppure null se non fornito (non un segnaposto)")
-    elif MERIT.search(v):
+        return
+    scan = unquoted(v) if quotes else v
+    if datum and PLACEHOLDER_PHRASE.search(v):
+        errors.append(f"{tag}.{key}: un dato ignoto è null con il suo stato e una nota, non un testo che descrive l'assenza "
+                      "(«non descritto», «indicato solo con l'identificativo»)")
+    elif MERIT.search(scan):
         errors.append(f"{tag}.{key}: nessuna conclusione di merito, parere, garanzia, conformità o giudizio sul livello di rischio "
-                      "(le avvertenze vanno in limits)")
-    elif extra is not None and extra.search(v):
+                      "(le avvertenze vanno in limits; le parole dell'utente si citano fra «» solo in note, change ed evidence)")
+    elif extra is not None and extra.search(scan):
         errors.append(f"{tag}.{key}: frase non ammessa in questa scheda (nessuna valutazione, esito o confronto attribuiti dalla skill; "
                       "le avvertenze vanno in limits)")
 
@@ -175,7 +200,7 @@ def check_fact(tag, obj, errors, tally, datum=(), allowed=None, extra=None):
         tally.unresolved = True
     if st in ("CONFLITTO_FONTI", "NON_VERIFICABILE"):
         tally.source_flag = True
-    check_text(obj, "note", tag, errors, extra=extra)
+    check_text(obj, "note", tag, errors, extra=extra, quotes=True)
     return st
 
 

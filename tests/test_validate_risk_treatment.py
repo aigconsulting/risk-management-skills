@@ -245,3 +245,22 @@ class ValidateTreatment(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LexicalFilters(unittest.TestCase):
+    """Tema 9 della prima prova cieca: variazioni quantitative e citazioni dell'utente."""
+
+    def test_quantitative_effect_refused_unless_quoted(self):
+        a = sample(); eff = tr(a, "T-02")["expected_effect"]
+        eff["description"] = "Il collaudo dimezza la probabilità di guasto"
+        self.assertTrue(any("frazione o percentuale" in e for e in validate(a)))
+        a = sample(); tr(a, "T-05")["description"] = "Secondo fornitore: ritardi ridotti del 30%"
+        self.assertTrue(any("frazione o percentuale" in e for e in validate(a)))
+
+    def test_quoted_quantitative_effect_needs_warning_in_limits(self):
+        a = sample(); eff = tr(a, "T-02")["expected_effect"]
+        eff["description"] = "Secondo l'utente il collaudo «dimezza la probabilità di guasto»"
+        a["limits"] = ["Dati sintetici di esempio"]
+        self.assertTrue(any("avvertenza" in e for e in validate(a)))
+        a["limits"].append("Gli effetti dichiarati come variazioni quantitative sono stime dell'utente, non residui né target")
+        self.assertEqual(validate(a), [])

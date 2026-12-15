@@ -31,16 +31,29 @@ FORBIDDEN = rc.FORBIDDEN_COMMON | {"probability", "impact", "index", "inherent",
 CLAIM = re.compile(
     r"\b((riduc\w+|abbatt\w+|elimin\w+|azzer\w+|annull\w+)\s+(il|del|dal|dello)\s+rischio|rischio\s+(residuo|target)|"
     r"pi[uù] efficac\w*|molto efficac\w*|risolutiv\w*|definitiv\w*|pi[uù] economic\w*|meno costos\w*)\b", re.IGNORECASE)
+# Variazioni quantitative di probabilità, impatto, rischio o efficacia (frazioni, multipli, percentuali): sono valutazioni
+# (residuo o target) che spettano a risk-assessment. Un effetto dichiarato dall'utente in questi termini si riporta solo come
+# citazione fra «» in expected_effect.description, con un'avvertenza in limits.
+QUANT = re.compile(
+    r"(\b(dimezz\w+|raddoppi\w+|triplic\w+|azzer\w+)|\b(riduc|abbatt|diminu|tagli|abbass)\w*\s+(del|di|dello)\s+\d+|"
+    r"\b\d+([.,]\d+)?\s*(%|per\s*cento)|\bun\s+(terzo|quarto|decimo)\b|\bdella\s+metà\b)", re.IGNORECASE)
+CLAIM_ALL = re.compile(CLAIM.pattern + "|" + QUANT.pattern, re.IGNORECASE)
 RISK_ID = re.compile(r"^R-\d{3,}$")
 TREAT_ID = re.compile(r"^T-\d{2,}$")
 
 
-def _txt(obj, key, tag, errors, required=False):
-    rc.check_text(obj, key, tag, errors, required)
+def _txt(obj, key, tag, errors, required=False, quotes=False):
+    rc.check_text(obj, key, tag, errors, required, quotes=quotes)
     v = obj.get(key)
-    if isinstance(v, str) and CLAIM.search(v):
+    scan = rc.unquoted(v) if quotes else v
+    if isinstance(scan, str) and CLAIM.search(scan):
         errors.append(f"{tag}.{key}: nessun esito, residuo, target o confronto di efficacia o costo attribuito dalla skill "
                       "(l'effetto atteso è un dato dichiarato dall'utente nel campo expected_effect)")
+    elif isinstance(scan, str) and QUANT.search(scan):
+        errors.append(f"{tag}.{key}: una variazione di probabilità, impatto o efficacia espressa come frazione o percentuale "
+                      "si riporta solo come citazione dell'utente fra «» in expected_effect.description, con avvertenza in limits")
+        return False
+    return isinstance(v, str) and QUANT.search(v) is not None
 
 
 def validate(doc):
@@ -98,6 +111,7 @@ def validate(doc):
     tids = set()
     by_risk = {}
     cost_effect_ok = True
+    quoted_quant = False
     for i, t in enumerate(treatments):
         tag = f"treatments[{i}]"
         if not isinstance(t, dict):
@@ -144,7 +158,7 @@ def validate(doc):
         dep = t.get("dependencies")
         if dep is not None and (not isinstance(dep, list) or not all(rc.text(x) and not rc.placeholder(x) for x in dep)):
             errors.append(f"{tag}.dependencies: elenco di testi veri oppure null")
-        _txt(t, "note", tag, errors)
+        _txt(t, "note", tag, errors, quotes=True)
 
         # costo ed effetto atteso: dati dichiarati, mai inventati
         cost = t.get("cost")
@@ -152,7 +166,7 @@ def validate(doc):
             errors.append(f"{tag}.cost: oggetto {{value, unit, status, source, note}} richiesto (value null e MANCANTE se ignoto)")
             cost_effect_ok = False
         else:
-            cs = rc.check_fact(f"{tag}.cost", cost, errors, tally, datum=("value",), extra=CLAIM)
+            cs = rc.check_fact(f"{tag}.cost", cost, errors, tally, datum=("value",), extra=CLAIM_ALL)
             v, u = cost.get("value"), cost.get("unit")
             if v is not None:
                 if not rc.num(v) or v < 0:
@@ -174,8 +188,9 @@ def validate(doc):
             errors.append(f"{tag}.expected_effect: oggetto {{description, status, source, note}} richiesto (description null e MANCANTE se ignoto)")
             cost_effect_ok = False
         else:
-            es = rc.check_fact(f"{tag}.expected_effect", eff, errors, tally, datum=("description",), extra=CLAIM)
-            _txt(eff, "description", f"{tag}.expected_effect", errors)
+            es = rc.check_fact(f"{tag}.expected_effect", eff, errors, tally, datum=("description",), extra=CLAIM_ALL)
+            if _txt(eff, "description", f"{tag}.expected_effect", errors, quotes=True):
+                quoted_quant = True
             if eff.get("description") is not None and eff.get("source") is None:
                 errors.append(f"{tag}.expected_effect: l'effetto atteso lo dichiara l'utente o un documento (source); la skill non lo inventa")
             if es not in rc.SOLID and es != "NON_APPLICABILE":
@@ -186,6 +201,9 @@ def validate(doc):
                 errors.append(f"{tag}.option: opzione {opt!r} già presente per {t['risk_id']} (un solo trattamento per opzione: più misure vanno nella descrizione)")
             by_risk[t["risk_id"]][opt] = st
 
+    if quoted_quant and not any(isinstance(x, str) and re.search(r"effett", x, re.IGNORECASE) for x in (doc.get("limits") or [])):
+        errors.append("limits: un effetto dichiarato come variazione quantitativa («dimezza…», «del 30%») richiede un'avvertenza "
+                      "in limits (è la stima di chi la dichiara, non un residuo né un target)")
     rc.check_pending(doc, errors, tally, rids)
     qs = doc.get("questions")
     if qs is not None and (not isinstance(qs, list) or not all(rc.text(q) and not rc.placeholder(q) for q in qs)):

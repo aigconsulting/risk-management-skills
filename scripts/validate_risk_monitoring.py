@@ -40,12 +40,13 @@ def _fact(tag, obj, errors, tally, **kw):
     return rc.check_fact(tag, obj, errors, tally, extra=ADEQUACY, **kw)
 
 
-def _txt(obj, key, tag, errors, required=False):
-    rc.check_text(obj, key, tag, errors, required)
+def _txt(obj, key, tag, errors, required=False, quotes=False):
+    rc.check_text(obj, key, tag, errors, required, quotes=quotes)
     v = obj.get(key)
-    if isinstance(v, str) and ADEQUACY.search(v):
+    scan = rc.unquoted(v) if quotes else v
+    if isinstance(scan, str) and ADEQUACY.search(scan):
         errors.append(f"{tag}.{key}: nessuna valutazione di adeguatezza o di efficacia, nessun confronto con la soglia né andamento "
-                      "(la scheda registra solo ciò che è dichiarato)")
+                      "(la scheda registra solo ciò che è dichiarato; le parole dell'utente si citano fra «» in change, evidence e note)")
 
 
 def _ident(obj, tag, pattern, seen, errors, label):
@@ -188,8 +189,8 @@ def validate(doc):
         if not rc.text(rv.get("change")) or rc.placeholder(rv.get("change")):
             errors.append(f"{tag}.change: esito o cambiamento dichiarato (testo) richiesto, non un segnaposto")
         else:
-            _txt(rv, "change", tag, errors)
-        _txt(rv, "evidence", tag, errors)
+            _txt(rv, "change", tag, errors, quotes=True)
+        _txt(rv, "evidence", tag, errors, quotes=True)
         st = _fact(tag, rv, errors, tally, allowed=REVIEW_STATUSES)
         rev_sts.append(st)
         if st and rv.get("source") is None:

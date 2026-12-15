@@ -259,3 +259,15 @@ class ValidateContext(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LexicalFilters(unittest.TestCase):
+    """Tema 9 della prima prova cieca: «Consiglio» come organo non è un parere (falso positivo di CD 04)."""
+
+    def test_council_in_note_is_not_merit(self):
+        a = sample(); a["context"]["acceptance_criteria"][0]["note"] = "Il regolamento è un atto del Consiglio, emanato a marzo"
+        self.assertEqual(validate(a), [])
+        a["context"]["acceptance_criteria"][0]["note"] = "Delibera del Consiglio di amministrazione del 2025-11-10"
+        self.assertEqual(validate(a), [])
+        a["context"]["acceptance_criteria"][0]["note"] = "Ti consiglio la soglia più bassa"
+        self.assertTrue(any("merito" in e for e in validate(a)))

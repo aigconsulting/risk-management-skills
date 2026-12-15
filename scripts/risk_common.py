@@ -222,6 +222,26 @@ def check_fact(tag, obj, errors, tally, datum=(), allowed=None, extra=None, esse
     return st
 
 
+def check_labeled_text(ctx, key, tag, errors, tally, allowed):
+    """Testo di contesto (obiettivo, perimetro) con `<key>_status` e `<key>_source` facoltativi.
+
+    Senza stato il testo vale come dichiarazione non tracciata e impedisce COMPLETO. Con stato: null solo con MANCANTE;
+    DA_CONFERMARE riporta il testo dell'utente quando è vago o incerto («tutta l'azienda, non so dire altro»).
+    """
+    v, st, src = ctx.get(key), ctx.get(f"{key}_status"), ctx.get(f"{key}_source")
+    full = f"{tag}.{key}"
+    check_text(ctx, key, tag, errors, datum=True)
+    if st is None:
+        if src is not None:
+            errors.append(f"{full}_source: senza {key}_status la fonte è null")
+        tally.gap(f"{full} ({'MANCANTE' if v is None else 'senza stato'})")
+        return None
+    st = check_fact(full, {"status": st, "source": src, "value": v}, errors, tally, datum=("value",), allowed=allowed)
+    if st == "DA_CONFERMARE" and v is None:
+        errors.append(f"{full}: DA_CONFERMARE riporta il testo dell'utente (vago o incerto); se non c'è, MANCANTE")
+    return st
+
+
 def check_limits(doc, errors):
     lim = doc.get("limits")
     if not (isinstance(lim, list) and lim and all(text(x) and not placeholder(x) for x in lim)):

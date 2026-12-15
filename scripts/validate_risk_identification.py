@@ -23,6 +23,7 @@ except ImportError:  # esecuzione diretta: python3 scripts/validate_risk_identif
 
 AREAS = ("operativa", "finanziaria", "tecnologica", "commerciale", "normativa")
 RISK_STATUSES = {"VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI", "PROPOSTA"}
+CONTEXT_STATUSES = {"VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "MANCANTE"}
 AREA_STATUSES = {"VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "MANCANTE", "NON_APPLICABILE"}
 FORBIDDEN = rc.FORBIDDEN_COMMON | {"probability", "impact", "index", "inherent", "residual", "target", "treatments", "reviews",
                                    "controls", "owner", "owner_source", "due", "severity", "gravita"}
@@ -48,7 +49,7 @@ def validate(doc):
     if not rc.iso_full(ctx.get("as_of")):
         errors.append("context.as_of: data ISO richiesta")
     for k in ("perimeter", "objective"):
-        rc.check_text(ctx, k, "context", errors)
+        rc.check_labeled_text(ctx, k, "context", errors, tally, CONTEXT_STATUSES)
 
     # aree
     areas = doc.get("areas")
@@ -182,6 +183,13 @@ def validate(doc):
     # risultato: almeno un rischio con evento VERIFICATO o DICHIARATO; dati dell'utente mancanti: nessuna voce oltre le PROPOSTA
     has_result = any(solid(r) for r in risks)
     data_missing = not any(s not in ("PROPOSTA",) for s in sts)
+    # un'area dichiarata esaminata senza rischi né problemi porta una nota: nessun evento dichiarato non è assenza di rischio
+    used = {r.get("area") for r in risks if isinstance(r, dict) and r.get("status") != "PROPOSTA"}
+    for i, a in enumerate(areas):
+        if isinstance(a, dict) and a.get("status") in ("DICHIARATO", "VERIFICATO") and a.get("area") not in used \
+                and not rc.text(a.get("note")):
+            errors.append(f"areas[{i}]: area esaminata senza rischi: nota richiesta («nessun evento dichiarato: non significa "
+                          "assenza di rischio»)")
     blockers = []
     if ctx.get("perimeter") is None or ctx.get("objective") is None:
         blockers.append("perimetro o obiettivo ignoti")

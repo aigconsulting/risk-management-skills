@@ -19,6 +19,16 @@ def sample():
     return copy.deepcopy(json.loads(EXAMPLE.read_text(encoding="utf-8")))
 
 
+NOTE = "Nessun evento dichiarato: non significa assenza di rischio"
+
+
+def noted(doc):
+    for a in doc["areas"]:
+        if a.get("status") in ("DICHIARATO", "VERIFICATO") and not a.get("note"):
+            a["note"] = NOTE
+    return doc
+
+
 def verify_all(node, doc=None):
     """Porta a VERIFICATO (documento esaminato e datato) ogni voce DICHIARATO: COMPLETO non ammette dichiarazioni non esaminate."""
     doc = doc or DOC_B
@@ -36,9 +46,11 @@ def verify_all(node, doc=None):
 def complete():
     d = sample()
     for a in d["areas"]:
-        a.update(status="DICHIARATO", source=copy.deepcopy(MSG), note=None)
+        a.update(status="DICHIARATO", source=copy.deepcopy(MSG), note="Nessun altro evento dichiarato: non significa assenza di rischio")
     d["areas"][4].update(status="NON_APPLICABILE")
     d["risks"] = d["risks"][:2]
+    d["context"].update(perimeter_status="VERIFICATO", perimeter_source=copy.deepcopy(DOC_B),
+                        objective_status="VERIFICATO", objective_source=copy.deepcopy(DOC_B))
     d["outcome"] = "COMPLETO"
     d["outcome_reason"] = None
     verify_all(d)
@@ -112,7 +124,8 @@ class ValidateIdentification(unittest.TestCase):
         self.bad(a, "il dato deve essere null")
 
     def test_unknown_stays_null_never_placeholder(self):
-        a = sample(); a["context"]["perimeter"] = None; a["context"]["objective"] = None
+        a = sample(); a["context"].update(perimeter=None, objective=None, perimeter_status="MANCANTE", objective_status="MANCANTE",
+                                          perimeter_source=None, objective_source=None)
         self.assertEqual(validate(a), [])
         for ph in ("non indicato", "n.d.", "TBD", "da definire", "-", "unknown"):
             a = sample(); a["risks"][0]["consequence"] = ph
@@ -205,7 +218,7 @@ class ValidateIdentification(unittest.TestCase):
         none["outcome"] = "PARZIALE"
         self.bad(none, "PARZIALE richiede almeno un risultato")
         none["outcome"] = "BLOCCATO_DA_DATI"; none["outcome_reason"] = "Nessun rischio dichiarato né documentato"
-        self.assertEqual(validate(none), [])
+        self.assertEqual(validate(noted(none)), [])
         none["outcome"] = "BLOCCATO_DA_FONTI"
         self.bad(none, "richiede un dato essenziale CONFLITTO_FONTI")
 
@@ -214,7 +227,7 @@ class ValidateIdentification(unittest.TestCase):
         a["risks"] = [{"id": "R-001", "label": "Ritardo di consegna", "area": "operativa", "event": "Ritardo di consegna dei componenti",
                        "causes": None, "consequence": None, "status": "NON_VERIFICABILE", "source": copy.deepcopy(DOC_UNEXAMINED), "note": None}]
         a["outcome"] = "BLOCCATO_DA_FONTI"; a["outcome_reason"] = "Documento citato ma non fornito"
-        self.assertEqual(validate(a), [])
+        self.assertEqual(validate(noted(a)), [])
         a["outcome"] = "BLOCCATO_DA_DATI"
         self.bad(a, "unico ostacolo sono le fonti")
 
@@ -257,7 +270,7 @@ class UnknownEvent(unittest.TestCase):
         a["areas"][4].update(status="NON_VERIFICABILE", source=copy.deepcopy(DOC_UNEXAMINED))
         a["problems"] = []
         a["outcome"] = "BLOCCATO_DA_FONTI"; a["outcome_reason"] = "Due diligence citata e non fornita"
-        return a
+        return noted(a)
 
     def test_null_event_allowed_for_unexamined_document(self):
         self.assertEqual(validate(self.doc()), [])
@@ -272,3 +285,29 @@ class UnknownEvent(unittest.TestCase):
     def test_placeholder_phrase_in_event(self):
         a = self.doc(); a["risks"][0]["event"] = "Evento non descritto dall'utente"
         self.assertTrue(any("un dato ignoto è null" in e for e in validate(a)))
+
+
+class AreasAndPerimeter(unittest.TestCase):
+    """Tema 8: aree dichiarate esaminate senza eventi, perimetro vago (RI 01, 02, 04, 08)."""
+
+    def test_area_declared_examined_without_events_needs_note(self):
+        a = sample(); a["areas"][1].update(status="DICHIARATO", source=copy.deepcopy(MSG), note=None)
+        self.assertTrue(any("area esaminata senza rischi" in e for e in validate(a)))
+        a["areas"][1]["note"] = "L'utente dichiara di aver controllato l'area: nessun evento dichiarato, non significa assenza di rischio"
+        self.assertEqual(validate(a), [])
+
+    def test_vague_perimeter_is_to_be_confirmed_and_blocks_complete(self):
+        a = sample(); a["context"].update(perimeter="Tutta l'azienda, non so dire altro", perimeter_status="DA_CONFERMARE",
+                                          perimeter_source=copy.deepcopy(MSG))
+        self.assertEqual(validate(a), [])
+        c = complete(); c["context"].update(perimeter="Tutta l'azienda, non so dire altro", perimeter_status="DA_CONFERMARE",
+                                            perimeter_source=copy.deepcopy(MSG))
+        self.assertTrue(any("context.perimeter (DA_CONFERMARE)" in e for e in validate(c)))
+        a["context"].update(perimeter=None)
+        self.assertTrue(any("DA_CONFERMARE riporta il testo" in e for e in validate(a)))
+
+    def test_perimeter_without_status_blocks_complete(self):
+        c = complete()
+        for k in ("perimeter_status", "perimeter_source"):
+            c["context"].pop(k, None)
+        self.assertTrue(any("context.perimeter (senza stato)" in e for e in validate(c)))

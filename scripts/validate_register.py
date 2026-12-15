@@ -62,21 +62,6 @@ def _keys(obj, allowed, tag, errors):
                           "context.declared_deadlines, rationale, note)")
 
 
-def _labeled_text(ctx, key, errors, tally):
-    """Testo di contesto (obiettivo, perimetro) con stato e fonte facoltativi: senza stato non ammette COMPLETO."""
-    v, st, src = ctx.get(key), ctx.get(f"{key}_status"), ctx.get(f"{key}_source")
-    tag = f"context.{key}"
-    rc.check_text(ctx, key, "context", errors, datum=True)
-    if st is None:
-        if src is not None:
-            errors.append(f"{tag}_source: senza {key}_status la fonte è null")
-        tally.gap(f"{tag} ({'MANCANTE' if v is None else 'senza stato'})")
-        return
-    rc.check_fact(tag, {"status": st, "source": src, "value": v}, errors, tally, datum=("value",), allowed=CONTEXT_STATUSES)
-    if st == "DA_CONFERMARE" and v is None:
-        errors.append(f"{tag}: DA_CONFERMARE riporta il testo dell'utente (vago o incerto); se non c'è, MANCANTE")
-
-
 def _scale(sc, errors, tally):
     """Restituisce (stato, livelli P, livelli I, criteri, approvata)."""
     if not isinstance(sc, dict):
@@ -359,7 +344,7 @@ def validate(reg):
         if not rc.iso_full(ctx.get("as_of")):
             errors.append("context.as_of: data ISO richiesta")
         for k in ("objective", "perimeter"):
-            _labeled_text(ctx, k, errors, tally)
+            rc.check_labeled_text(ctx, k, "context", errors, tally, CONTEXT_STATUSES)
         scale_st, pscale, iscale, crit, approved = _scale(ctx.get("scale"), errors, tally)
         scale = (pscale, iscale, crit, approved)
         dls = _items("context.declared_deadlines", ctx.get("declared_deadlines"), "S", KEYS_DEADLINE, errors, tally,

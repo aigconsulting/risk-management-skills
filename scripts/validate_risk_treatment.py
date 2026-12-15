@@ -116,8 +116,7 @@ def validate(doc):
         if not isinstance(t.get("id"), str) or not TREAT_ID.match(t["id"]) or t["id"] in tids:
             errors.append(f"{tag}.id: formato T-nn univoco")
         tids.add(t.get("id"))
-        if t.get("risk_id") not in rids:
-            errors.append(f"{tag}.risk_id: rischio inesistente nel documento")
+        refs = rc.check_risk_refs(t, tag, errors, rids)   # risk_ids per un'opzione comune a più rischi (costi non sommati)
         opt = t.get("option")
         if opt not in OPTIONS:
             errors.append(f"{tag}.option: una tra {list(OPTIONS)}")
@@ -176,6 +175,27 @@ def validate(doc):
                     errors.append(f"{tag}.cost.unit: {u!r} diversa dalla valuta della scheda {currency!r} (nessuna conversione)")
             elif u is not None:
                 errors.append(f"{tag}.cost.unit: senza importo l'unità è null")
+            quotes = cost.get("quotes")
+            if quotes is not None:
+                # più offerte alternative per la stessa opzione: non sono un conflitto fra fonti sullo stesso dato; il costo
+                # resta null e MANCANTE finché l'organizzazione non sceglie l'offerta
+                if v is not None or cs != "MANCANTE":
+                    errors.append(f"{tag}.cost.quotes: con più offerte alternative value è null e lo stato MANCANTE finché non si sceglie")
+                if not isinstance(quotes, list) or len(quotes) < 2:
+                    errors.append(f"{tag}.cost.quotes: elenco di almeno due offerte {{value, unit, status, source, note}}")
+                else:
+                    for j, q in enumerate(quotes):
+                        qtag = f"{tag}.cost.quotes[{j}]"
+                        rc.check_fact(qtag, q, errors, tally, datum=("value",), allowed={"VERIFICATO", "DICHIARATO"},
+                                           extra=CLAIM_ALL)
+                        if not isinstance(q, dict):
+                            continue
+                        if not rc.num(q.get("value")) or q["value"] < 0:
+                            errors.append(f"{qtag}.value: numero finito >= 0")
+                        if q.get("source") is None:
+                            errors.append(f"{qtag}.source: ogni offerta ha la sua fonte")
+                        if not rc.text(q.get("unit")) or (currency is not None and q.get("unit") != currency):
+                            errors.append(f"{qtag}.unit: valuta della scheda richiesta")
         eff = t.get("expected_effect")
         if not isinstance(eff, dict):
             errors.append(f"{tag}.expected_effect: oggetto {{description, status, source, note}} richiesto (description null e MANCANTE se ignoto)")
@@ -185,11 +205,12 @@ def validate(doc):
                 quoted_quant = True
             if eff.get("description") is not None and eff.get("source") is None:
                 errors.append(f"{tag}.expected_effect: l'effetto atteso lo dichiara l'utente o un documento (source); la skill non lo inventa")
-        if t.get("risk_id") in rids and opt in OPTIONS:
-            by_risk.setdefault(t["risk_id"], {})
-            if opt in by_risk[t["risk_id"]]:
-                errors.append(f"{tag}.option: opzione {opt!r} già presente per {t['risk_id']} (un solo trattamento per opzione: più misure vanno nella descrizione)")
-            by_risk[t["risk_id"]][opt] = st
+        for rid in refs if opt in OPTIONS else []:
+            by_risk.setdefault(rid, {})
+            if opt in by_risk[rid]:
+                errors.append(f"{tag}.option: opzione {opt!r} già presente per {rid} (un solo trattamento per opzione: più misure "
+                              "vanno nella descrizione, più offerte in cost.quotes)")
+            by_risk[rid][opt] = st
 
     if quoted_quant and not any(isinstance(x, str) and re.search(r"effett", x, re.IGNORECASE) for x in (doc.get("limits") or [])):
         errors.append("limits: un effetto dichiarato come variazione quantitativa («dimezza…», «del 30%») richiede un'avvertenza "

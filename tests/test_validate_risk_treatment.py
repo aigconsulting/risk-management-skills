@@ -284,3 +284,40 @@ class LexicalFilters(unittest.TestCase):
         self.assertTrue(any("avvertenza" in e for e in validate(a)))
         a["limits"].append("Gli effetti dichiarati come variazioni quantitative sono stime dell'utente, non residui né target")
         self.assertEqual(validate(a), [])
+
+
+class SharedItemsAndQuotes(unittest.TestCase):
+    """Tema 10: opzioni comuni a più rischi (risk_ids) e offerte alternative (quotes) distinte dal conflitto (RT 01, 04, 10)."""
+
+    def test_shared_treatment_counts_for_each_risk(self):
+        a = complete()
+        a["treatments"] = [t for t in a["treatments"] if not (t["option"] == "evitare")]
+        shared = copy.deepcopy(tr(complete(), "T-01")); shared.pop("risk_id"); shared["risk_ids"] = ["R-001", "R-002"]
+        shared["note"] = "Stessa opzione per i due rischi: il costo non si somma"
+        a["treatments"].append(shared)
+        self.assertEqual(validate(a), [])
+        shared["risk_id"] = "R-001"
+        self.assertTrue(any("non entrambi" in e for e in validate(a)))
+        shared.pop("risk_id"); shared["risk_ids"] = ["R-001"]
+        self.assertTrue(any("almeno due rischi distinti" in e for e in validate(a)))
+        shared["risk_ids"] = ["R-001", "R-009"]
+        self.assertTrue(any("rischi inesistenti" in e for e in validate(a)))
+
+    def test_alternative_quotes_are_not_a_conflict(self):
+        a = sample(); c = tr(a, "T-03")["cost"]
+        c["quotes"] = [{"value": 3000, "unit": "EUR", "status": "VERIFICATO", "source": copy.deepcopy(DOC_A), "note": None},
+                       {"value": 4200, "unit": "EUR", "status": "VERIFICATO", "source": copy.deepcopy(DOC_B), "note": None}]
+        self.assertEqual(validate(a), [])
+        c.update(value=3000, unit="EUR", status="VERIFICATO", source=copy.deepcopy(DOC_A))
+        self.assertTrue(any("value è null e lo stato MANCANTE" in e for e in validate(a)))
+        a = sample(); tr(a, "T-03")["cost"]["quotes"] = [{"value": 3000, "unit": "EUR", "status": "VERIFICATO",
+                                                         "source": copy.deepcopy(DOC_A), "note": None}]
+        self.assertTrue(any("almeno due offerte" in e for e in validate(a)))
+
+    def test_third_party_source_is_still_a_user_declaration(self):
+        a = sample(); c = tr(a, "T-03")["cost"]
+        src = dict(MSG, reported_by="Agente assicurativo, secondo l'utente")
+        c.update(value=3000, unit="EUR", status="DICHIARATO", source=src)
+        self.assertEqual(validate(a), [])
+        c["status"] = "VERIFICATO"
+        self.assertTrue(any("VERIFICATO richiede un documento esaminato" in e for e in validate(a)))

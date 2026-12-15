@@ -333,3 +333,26 @@ class UnknownValues(unittest.TestCase):
         self.assertEqual(validate(a), [])
         m.update(status="MANCANTE", conflict_sources=None)
         self.assertTrue(any("senza misura la data è null" in e for e in validate(a)))
+
+
+class SharedItems(unittest.TestCase):
+    """Tema 10: indicatori e scadenze comuni a più rischi (RM 01, 10)."""
+
+    def test_indicator_and_deadline_for_several_risks(self):
+        a = sample(); a["indicators"][0].pop("risk_id"); a["indicators"][0]["risk_ids"] = ["R-001", "R-002"]
+        a["deadlines"][0]["risk_ids"] = ["R-001", "R-002"]; a["deadlines"][0].pop("risk_id")
+        self.assertEqual(validate(a), [])
+        a["deadlines"][0]["risk_ids"] = ["R-001", "R-001"]
+        self.assertTrue(any("almeno due rischi distinti" in e for e in validate(a)))
+
+
+class TestCaseTwoRegister(unittest.TestCase):
+    """Il caso 2 dei test-cases incolla un registro con un solo errore da riportare senza correggerlo."""
+
+    def test_pasted_register_has_exactly_the_error_to_report(self):
+        import re
+        from scripts.validate_register import validate as validate_register
+        md = (ROOT / "risk-monitoring-reviewer" / "references" / "test-cases.md").read_text(encoding="utf-8")
+        block = re.search(r"## Registro incollato nel caso 2.*?```json\n(.*?)```", md, re.S).group(1)
+        self.assertEqual(validate_register(json.loads(block)),
+                         ["R-001.residual: valori senza controllo VERIFICATO e evidenza di efficacia: usare target"])

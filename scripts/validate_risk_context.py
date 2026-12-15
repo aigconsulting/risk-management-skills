@@ -109,6 +109,22 @@ def _impact_basis(ib, errors, tally):
     if (rp is None) != (rpu is None):
         errors.append("context.impact_basis: periodo di riferimento e sua unità insieme, oppure entrambi null")
     st = rc.check_fact("context.impact_basis", ib, errors, tally, datum=("dimension", "unit", "reference_period"))
+    cand = ib.get("candidates")
+    if cand is not None:
+        # alternative dichiarate dall'utente («euro o giorni»): restano candidate, il dato è MANCANTE finché non si decide
+        if st != "MANCANTE":
+            errors.append("context.impact_basis.candidates: ammesse solo con stato MANCANTE (nessuna scelta fra le alternative)")
+        if ib.get("source") is None:
+            errors.append("context.impact_basis.candidates: le alternative hanno la fonte di chi le ha dette (source)")
+        if not isinstance(cand, list) or len(cand) < 2:
+            errors.append("context.impact_basis.candidates: elenco di almeno due alternative {dimension, unit}")
+        else:
+            for j, c in enumerate(cand):
+                if not isinstance(c, dict) or set(c) - {"dimension", "unit"} or c.get("dimension") not in DIMENSIONS | {None} \
+                        or (c.get("unit") is not None and (not rc.text(c["unit"]) or rc.placeholder(c["unit"]))) \
+                        or (c.get("dimension") is None and c.get("unit") is None):
+                    errors.append(f"context.impact_basis.candidates[{j}]: {{dimension, unit}} come detti dall'utente "
+                                  f"(dimension tra {sorted(DIMENSIONS)} oppure null)")
     full = None not in (dim, unit, rp, rpu)
     return st, full
 

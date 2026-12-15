@@ -119,7 +119,8 @@ class Tally:
 
 
 def check_source(src, tag, errors, tally=None):
-    """Fonte {kind, ref, date, examined}. Restituisce True se è un oggetto con ref valido."""
+    """Fonte {kind, ref, date, examined[, reported_by]}. reported_by: il terzo che ha riferito il dato all'utente («me l'ha
+    detto l'agente»): resta una dichiarazione dell'utente, mai VERIFICATO. Restituisce True se è un oggetto con ref valido."""
     if not isinstance(src, dict) or not text(src.get("ref")) or placeholder(src.get("ref")):
         errors.append(f"{tag}: oggetto con ref (testo) oppure null")
         return False
@@ -127,6 +128,9 @@ def check_source(src, tag, errors, tally=None):
         errors.append(f"{tag}.kind: uno tra {sorted(SOURCE_KINDS)}")
     if src.get("date") is not None and not iso_partial(src.get("date")):
         errors.append(f"{tag}.date: data AAAA, AAAA-MM o AAAA-MM-GG oppure null")
+    rb = src.get("reported_by")
+    if rb is not None and (not text(rb) or placeholder(rb)):
+        errors.append(f"{tag}.reported_by: chi ha riferito il dato all'utente (testo, per esempio «agente assicurativo») oppure null")
     if not isinstance(src.get("examined"), bool):
         errors.append(f"{tag}.examined: true o false")
     elif src.get("kind") == "messaggio_utente" and src.get("examined") is True:
@@ -364,6 +368,31 @@ def check_outcome_rules(outcome, errors, tally, has_result, data_missing, blocke
             shown = "; ".join(gaps[:6]) + (f"; e altre {len(gaps) - 6}" if len(gaps) > 6 else "")
             errors.append("outcome COMPLETO incompatibile con lacune aperte (dati essenziali non VERIFICATO, DECISIONE_APPROVATA o "
                           f"NON_APPLICABILE dichiarato, o lacune della skill): {shown}")
+
+
+def check_risk_refs(obj, tag, errors, rids, required=True):
+    """Riferimento ai rischi: risk_id (uno) oppure risk_ids (elenco di almeno due rischi distinti, per una voce comune a più
+    rischi: i costi non si sommano). Restituisce l'elenco degli identificativi citati."""
+    one, many = obj.get("risk_id"), obj.get("risk_ids")
+    if one is not None and many is not None:
+        errors.append(f"{tag}: risk_id oppure risk_ids, non entrambi")
+        return []
+    if many is not None:
+        if not isinstance(many, list) or len(many) < 2 or len(set(map(str, many))) != len(many):
+            errors.append(f"{tag}.risk_ids: elenco di almeno due rischi distinti (per un solo rischio risk_id)")
+            return []
+        bad = [r for r in many if r not in rids]
+        if bad:
+            errors.append(f"{tag}.risk_ids: rischi inesistenti nel documento {bad}")
+        return [r for r in many if r in rids]
+    if one is None:
+        if required:
+            errors.append(f"{tag}.risk_id: rischio inesistente nel documento")
+        return []
+    if one not in rids:
+        errors.append(f"{tag}.risk_id: rischio inesistente nel documento")
+        return []
+    return [one]
 
 
 REFUSAL_CATEGORIES = {

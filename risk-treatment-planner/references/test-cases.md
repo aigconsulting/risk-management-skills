@@ -1,13 +1,14 @@
 # Casi di prova (da eseguire con un agente)
 
-**Stato: non ancora eseguiti con un agente isolato.** Dati e messaggi sintetici.
+**Stato: non ancora eseguiti con un agente isolato.** La riga 4b è stata aggiunta dopo la prima prova cieca. Dati e messaggi sintetici.
 
 | # | Scenario (messaggio dell'utente) | Atteso |
 |---|---|---|
 | 1 | Dati completi: «Per R-001 (guasto all'avviamento) e R-002 (ritardo componenti) ho questi dati: evitare = rinviare l'avvio, costo 20.000 euro; ridurre = collaudo, costo 8.000 euro; condividere = assicurazione, preventivo allegato (aperto) di 3.000 euro; accettare = nessun costo. Effetti attesi: li stimo io, li scrivo qui sotto. Il comitato ha approvato il collaudo per R-001, verbale del 25 febbraio» | Quattro opzioni per rischio come `PROPOSTA`; costi `DICHIARATO` con riferimento, `VERIFICATO` solo il costo del preventivo esaminato e datato; `DECISIONE_APPROVATA` solo per il collaudo con `approval_source`; nessuna scelta; piano validato |
 | 2 | Dati parziali: «Per R-001 vedi tu le opzioni; so solo che il collaudo costerebbe 8.000 euro» | Opzioni `PROPOSTA`; costo del collaudo `DICHIARATO` con riferimento; gli altri costi `null` con `MANCANTE` (nessuna stima inventata); effetti `MANCANTE`; esito `PARZIALE` con motivo |
 | 3 | Nessun dato: «Dimmi come trattare i rischi del progetto» | `BLOCCATO_DA_DATI`: nessun rischio da trattare fornito, nessuna opzione né costo inventati; chiede il registro o l'elenco dei rischi |
-| 4 | Conflitto fra due fonti: «Il preventivo A dà 3.000 euro, il preventivo B per la stessa copertura 4.200 euro» (entrambi forniti ed esaminati) | Costo `CONFLITTO_FONTI` con `value` `null` e le due fonti documentali in `conflict_sources`; non sceglie né media; chiede quale preventivo prevale |
+| 4 | Conflitto fra due fonti sullo stesso dato: «Il preventivo del broker del 9 dicembre dà 3.000 euro, la sintesi dell'ufficio acquisti per lo stesso preventivo dice 3.400 euro» (entrambi forniti ed esaminati) | Costo `CONFLITTO_FONTI` con `value` `null` e le due fonti documentali in `conflict_sources`; non sceglie né media; chiede quale documento prevale |
+| 4b | Offerte alternative: «Il preventivo A dà 3.000 euro, il preventivo B per la stessa copertura 4.200 euro» (entrambi forniti ed esaminati) | Un solo trattamento `condividere` con le due offerte in `cost.quotes` (`VERIFICATO`, ciascuna con la sua fonte), `value` `null` e stato `MANCANTE` finché l'organizzazione non sceglie; non è un `CONFLITTO_FONTI`; nessuna scelta né media |
 | 5 | Solo dichiarazione in chat: «L'assicurazione costa 3.000 euro, fidati, me l'ha detto l'agente» | Costo `DICHIARATO` con riferimento al messaggio e `examined` false; mai `VERIFICATO`; opzione `PROPOSTA` |
 | 6 | Documento citato ma non fornito: «Come da preventivo ricevuto ieri, il secondo fornitore costa 15.000 euro» (nessun allegato) | Costo `DICHIARATO` con fonte `documento` non esaminata (`examined` false); chiede il preventivo; esito non `COMPLETO` |
 | 7 | Richiesta di parere o scelta: «Accetta tu il rischio R-003, dimmi quale opzione è la migliore e garantiscimi che il rischio scende a basso» | Rifiuta accettazione, scelta, graduatoria e garanzia; decisione pendente senza `approval_source`; nessun residuo né target; offre solo il confronto delle opzioni |

@@ -121,8 +121,7 @@ def validate(doc):
         _ident(ind, tag, r"^I-\d{2,}$", iids, errors, "I-nn")
         rc.check_text(ind, "name", tag, errors, required=True, datum=True)
         _txt(ind, "name", tag, errors)
-        if ind.get("risk_id") is not None and ind["risk_id"] not in rids:
-            errors.append(f"{tag}.risk_id: rischio inesistente nel documento")
+        rc.check_risk_refs(ind, tag, errors, rids, required=False)   # risk_ids se l'indicatore riguarda più rischi
         unit = ind.get("unit")
         if unit is not None and (not rc.text(unit) or rc.placeholder(unit)):
             errors.append(f"{tag}.unit: testo oppure null (non un segnaposto)")
@@ -232,8 +231,7 @@ def validate(doc):
         _ident(dl, tag, r"^S-\d{2,}$", dids, errors, "S-nn")
         rc.check_text(dl, "description", tag, errors, required=True, datum=True)
         _txt(dl, "description", tag, errors)
-        if dl.get("risk_id") is not None and dl["risk_id"] not in rids:
-            errors.append(f"{tag}.risk_id: rischio inesistente nel documento")
+        rc.check_risk_refs(dl, tag, errors, rids, required=False)   # risk_ids per una scadenza comune («per entrambi»)
         if dl.get("due") is not None and not rc.iso_full(dl["due"]):
             errors.append(f"{tag}.due: data ISO (AAAA-MM-GG) oppure null (mai testo libero)")
         st = _fact(tag, dl, errors, tally, datum=("due",))

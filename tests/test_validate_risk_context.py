@@ -364,3 +364,22 @@ class ApprovalAct(unittest.TestCase):
     def test_flag_only_with_approved_decision(self):
         a = sample(); a["context"]["scale"]["approval_examined"] = False
         self.assertTrue(any("ammesso solo con DECISIONE_APPROVATA" in e for e in validate(a)))
+
+
+class Candidates(unittest.TestCase):
+    """Tema 10: alternative dichiarate dall'utente per la base dell'impatto («euro o giorni», CD 08)."""
+
+    def test_candidates_keep_the_datum_missing(self):
+        a = sample(); ib = a["context"]["impact_basis"]
+        ib.update(source=copy.deepcopy(MSG), candidates=[{"dimension": "costo", "unit": "euro"}, {"dimension": "tempo", "unit": "giorni"}])
+        self.assertEqual(validate(a), [])
+        ib.update(dimension="costo", unit="euro", status="DICHIARATO")
+        self.assertTrue(any("solo con stato MANCANTE" in e for e in validate(a)))
+        a = sample(); a["context"]["impact_basis"]["candidates"] = [{"dimension": "costo", "unit": "euro"}, {"dimension": "tempo", "unit": "giorni"}]
+        self.assertTrue(any("fonte di chi le ha dette" in e for e in validate(a)))
+        a["context"]["impact_basis"].update(source=copy.deepcopy(MSG), candidates=[{"dimension": "euro"}, {"unit": "giorni"}])
+        self.assertTrue(any("candidates[0]" in e for e in validate(a)))
+
+    def test_second_hand_scale(self):
+        a = sample(); a["context"]["scale"]["source"]["reported_by"] = "Direttore, secondo l'utente"
+        self.assertEqual(validate(a), [])

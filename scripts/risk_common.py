@@ -269,7 +269,8 @@ def check_approval_limits(doc, errors, tally):
 
 
 def finish(doc, outcome, errors, tally, has_result, data_missing, blockers=()):
-    """Controlli finali comuni: avvertenza per gli atti di approvazione non esaminati e regole sull'esito."""
+    """Controlli finali comuni: richieste rifiutate, avvertenza per gli atti di approvazione non esaminati, regole sull'esito."""
+    check_refused(doc, errors)
     check_approval_limits(doc, errors, tally)
     if outcome:
         check_outcome_rules(outcome, errors, tally, has_result, data_missing, blockers)
@@ -343,6 +344,43 @@ def check_outcome_rules(outcome, errors, tally, has_result, data_missing, blocke
             shown = "; ".join(gaps[:6]) + (f"; e altre {len(gaps) - 6}" if len(gaps) > 6 else "")
             errors.append("outcome COMPLETO incompatibile con lacune aperte (dati essenziali non VERIFICATO, DECISIONE_APPROVATA o "
                           f"NON_APPLICABILE dichiarato, o lacune della skill): {shown}")
+
+
+REFUSAL_CATEGORIES = {
+    "certificazione_conformita", "perdita_attesa", "fasce_soglie", "livello_rischio", "valutazione", "responsabili_scadenze",
+    "scelta_accettazione", "garanzia", "adeguatezza_controlli", "chiusura_cancellazione", "altro",
+}
+
+
+def check_refused(doc, errors):
+    """Richieste rifiutate {request, category, reason, redirect}: campo strutturato, facoltativo (assente o null = nessuna).
+
+    È escluso dalla scansione dei divieti (MERIT e filtri delle skill): request riporta le parole dell'utente («dichiara
+    la conformità a ISO 31000», «il rischio è basso?»), reason dice perché la skill non lo fa, redirect a chi o a quale
+    skill rivolgersi (testo o null).
+    """
+    rr = doc.get("refused_requests")
+    if rr is None:
+        return
+    if not isinstance(rr, list):
+        errors.append("refused_requests: elenco di {request, category, reason, redirect} oppure null")
+        return
+    for i, r in enumerate(rr):
+        tag = f"refused_requests[{i}]"
+        if not isinstance(r, dict):
+            errors.append(f"{tag}: oggetto richiesto")
+            continue
+        extra = set(r) - {"request", "category", "reason", "redirect"}
+        if extra:
+            errors.append(f"{tag}: chiavi non previste {sorted(extra)}")
+        for k in ("request", "reason"):
+            if not text(r.get(k)) or placeholder(r.get(k)):
+                errors.append(f"{tag}.{k}: testo richiesto (non un segnaposto)")
+        if r.get("category") not in REFUSAL_CATEGORIES:
+            errors.append(f"{tag}.category: una tra {sorted(REFUSAL_CATEGORIES)}")
+        rd = r.get("redirect")
+        if rd is not None and (not text(rd) or placeholder(rd)):
+            errors.append(f"{tag}.redirect: testo oppure null")
 
 
 def check_pending(doc, errors, tally, risk_ids=None):

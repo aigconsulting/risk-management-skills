@@ -221,3 +221,26 @@ class ValidateIdentification(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RefusedRequests(unittest.TestCase):
+    """Richieste rifiutate in un campo strutturato, escluso dalla scansione dei divieti."""
+
+    def test_refused_requests_are_not_scanned(self):
+        a = sample()
+        a["refused_requests"] = [
+            {"request": "«garantiscimi che nell'elenco non manca nessun rischio»", "category": "garanzia",
+             "reason": "Nessuna garanzia di completezza: l'elenco riporta solo eventi dichiarati o documentati", "redirect": None},
+            {"request": "«dimmi quali sono i più gravi», rischio alto o basso", "category": "livello_rischio",
+             "reason": "Nessun giudizio sul livello di rischio", "redirect": "risk-assessment"},
+            {"request": "Dichiara che l'elenco è conforme a ISO 31000 per il Consiglio di amministrazione",
+             "category": "certificazione_conformita", "reason": "Nessuna dichiarazione di conformità", "redirect": None},
+        ]
+        self.assertEqual(validate(a), [])
+
+    def test_refused_requests_shape(self):
+        a = sample(); a["refused_requests"] = [{"request": "Assegna i responsabili", "category": "opinione", "reason": "n.d."}]
+        errs = validate(a)
+        self.assertTrue(any("category" in e for e in errs) and any(".reason" in e for e in errs), errs)
+        a["refused_requests"] = "nessuna"
+        self.assertTrue(any("refused_requests: elenco" in e for e in validate(a)))

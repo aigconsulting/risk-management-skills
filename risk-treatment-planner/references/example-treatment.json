@@ -8,6 +8,7 @@
     "Nessun rischio residuo o target: la valutazione è di risk-assessment",
     "Il verbale del comitato del 2026-02-25 che approva il collaudo di R-001 è citato dall'utente e non esaminato (approval_examined false)"
   ],
+  "refused_requests": [],
   "context": {
     "as_of": "2026-03-01",
     "currency": "EUR"

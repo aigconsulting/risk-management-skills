@@ -7,5 +7,6 @@
 5. **Riesami** (in ordine di data, mai modificati o cancellati): data, rischio, esito dichiarato, evidenza citata, stato, fonte, chiusura (solo con `DECISIONE_APPROVATA` e riferimento).
 6. **Scadenze** dichiarate: descrizione, data (`null` e `MANCANTE` se non fornita).
 7. **Rischi emergenti** (da passare a `risk-identification`), **decisioni pendenti** e **domande**.
+- **Richieste rifiutate** (`refused_requests`): parole dell'utente, categoria, motivo e a chi rivolgersi; escluse dalla scansione dei divieti. Domande al massimo 3.
 
 Regole di forma: dati ignoti `null` (mai segnaposto né zero); nessuna valutazione di adeguatezza o di efficacia, nessuna conclusione sul livello di rischio, nessun andamento; `VERIFICATO` solo con documento esaminato e datato; `DICHIARATO` con riferimento; conflitti con due fonti documentali esaminate e dato `null`; stati dal vocabolario skills-core 0.4.0; nessun parere, garanzia o conformità; scheda controllabile con `scripts/validate_risk_monitoring.py`.

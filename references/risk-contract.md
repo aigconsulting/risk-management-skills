@@ -13,5 +13,7 @@ Per ogni esito diverso da `COMPLETO` `outcome_reason` è obbligatorio; `limits` 
 
 **Atto di approvazione citato e non esaminato** (delibera, verbale, decisione con data): regola unica del catalogo. Il riferimento dichiarato dall'utente basta per `DECISIONE_APPROVATA` e non impedisce `COMPLETO`; la voce porta `approval_examined: false` e `limits` contiene un'avvertenza che dica che l'atto è citato e non esaminato. Se l'atto è incollato ed esaminato, `approval_examined: true` e la fonte è il documento esaminato e datato. Un atto solo citato non è mai `VERIFICATO`, e non conta come «documento citato e non esaminato» ai fini dell'esito.
 
+**Richieste rifiutate** (certificazione o conformità, perdita attesa, fasce o soglie, livello di rischio, valutazioni di un'altra skill, responsabili e scadenze, scelta o accettazione, garanzie, adeguatezza dei controlli, chiusure o cancellazioni): si rifiutano nel testo e si registrano in `refused_requests`, elenco di `{request, category, reason, redirect}` con le parole dell'utente in `request`. Il campo è escluso dalla scansione dei divieti; le altre parti della scheda non ripetono la richiesta. Le richieste rifiutate non cambiano l'esito.
+
 ## Caso illustrativo
 Linea conserve: guasto durante avviamento; causa ipotizzata integrazione impianto; effetto ritardo produttivo. Con scala approvata 1–5, P=3/I=4 indice 12; dopo collaudo documentato P=2/I=4 indice 8. Senza evidenza del collaudo il secondo valore è target, non residuo verificato.

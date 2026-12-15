@@ -52,10 +52,7 @@ def _items(label, items, errors, tally, ids, prefix, allow_na=True):
             errors.append(f"{tag}.id: identificativo duplicato {iid!r}")
         else:
             ids.add(iid)
-        if not rc.text(it.get("description")) or rc.placeholder(it.get("description")):
-            errors.append(f"{tag}.description: testo richiesto (non un segnaposto)")
-        elif rc.MERIT.search(it["description"]):
-            errors.append(f"{tag}.description: nessuna conclusione di merito, certificazione o garanzia")
+        rc.check_text(it, "description", tag, errors, required=True, datum=True)
         st = rc.check_fact(tag, it, errors, tally)
         if st == "NON_APPLICABILE" and not allow_na:
             errors.append(f"{tag}.status: NON_APPLICABILE non ammesso qui")

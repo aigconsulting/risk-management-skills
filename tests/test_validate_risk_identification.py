@@ -244,3 +244,31 @@ class RefusedRequests(unittest.TestCase):
         self.assertTrue(any("category" in e for e in errs) and any(".reason" in e for e in errs), errs)
         a["refused_requests"] = "nessuna"
         self.assertTrue(any("refused_requests: elenco" in e for e in validate(a)))
+
+
+class UnknownEvent(unittest.TestCase):
+    """Tema 5: rischio citato in un documento non esaminato, evento non detto dall'utente (RI 06)."""
+
+    def doc(self, status="NON_VERIFICABILE"):
+        a = sample()
+        a["risks"] = [{"id": "R-001", "label": "Rischio normativo citato nella due diligence", "area": "normativa", "event": None,
+                       "causes": None, "consequence": None, "status": status, "source": copy.deepcopy(DOC_UNEXAMINED),
+                       "note": "L'utente non descrive l'evento: chiedere la due diligence"}]
+        a["areas"][4].update(status="NON_VERIFICABILE", source=copy.deepcopy(DOC_UNEXAMINED))
+        a["problems"] = []
+        a["outcome"] = "BLOCCATO_DA_FONTI"; a["outcome_reason"] = "Due diligence citata e non fornita"
+        return a
+
+    def test_null_event_allowed_for_unexamined_document(self):
+        self.assertEqual(validate(self.doc()), [])
+        self.assertEqual(validate(self.doc("DA_CONFERMARE")), [])
+
+    def test_null_event_refused_otherwise(self):
+        a = self.doc("DICHIARATO")
+        self.assertTrue(any("event: richiesto" in e for e in validate(a)))
+        a = self.doc(); a["risks"][0]["source"] = copy.deepcopy(MSG)
+        self.assertTrue(any("event: richiesto" in e for e in validate(a)))
+
+    def test_placeholder_phrase_in_event(self):
+        a = self.doc(); a["risks"][0]["event"] = "Evento non descritto dall'utente"
+        self.assertTrue(any("un dato ignoto è null" in e for e in validate(a)))

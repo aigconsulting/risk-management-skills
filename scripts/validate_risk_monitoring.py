@@ -95,10 +95,12 @@ def validate(doc):
             continue
         _ident(r, tag, RISK_ID.pattern, seen, errors, "R-nnn")
         rids.add(r.get("id"))
-        if not rc.text(r.get("event")) or rc.placeholder(r.get("event")):
-            errors.append(f"{tag}.event: testo richiesto (non un segnaposto)")
-        elif rc.MERIT.search(r["event"]):
-            errors.append(f"{tag}.event: nessuna conclusione di merito o giudizio sul livello di rischio")
+        # evento ignoto (rischio indicato solo con l'identificativo): null con una nota, mai un testo che descrive l'assenza
+        rc.check_text(r, "event", tag, errors, datum=True)
+        if r.get("event") is None:
+            if not rc.text(r.get("note")):
+                errors.append(f"{tag}.event: null solo con una nota che dica che l'evento non è stato descritto (e una domanda)")
+            tally.gap(f"{tag}.event (MANCANTE)")
         st = _fact(tag, r, errors, tally, allowed=RISK_STATUSES)
         if st and r.get("source") is None:
             errors.append(f"{tag}.source: il rischio cita la sua fonte (registro o dichiarazione)")
@@ -117,10 +119,8 @@ def validate(doc):
             errors.append(f"{tag}: oggetto richiesto")
             continue
         _ident(ind, tag, r"^I-\d{2,}$", iids, errors, "I-nn")
-        if not rc.text(ind.get("name")) or rc.placeholder(ind.get("name")):
-            errors.append(f"{tag}.name: testo richiesto (non un segnaposto)")
-        else:
-            _txt(ind, "name", tag, errors)
+        rc.check_text(ind, "name", tag, errors, required=True, datum=True)
+        _txt(ind, "name", tag, errors)
         if ind.get("risk_id") is not None and ind["risk_id"] not in rids:
             errors.append(f"{tag}.risk_id: rischio inesistente nel documento")
         unit = ind.get("unit")
@@ -151,8 +151,9 @@ def validate(doc):
                     errors.append(f"{ptag}.measured_on: data AAAA, AAAA-MM o AAAA-MM-GG oppure null (mai testo libero)")
                 if v is not None and mo is None:
                     errors.append(f"{ptag}.measured_on: una misura ha la sua data")
-                if v is None and mo is not None:
-                    errors.append(f"{ptag}.measured_on: senza misura la data è null")
+                if v is None and mo is not None and p.get("status") != "CONFLITTO_FONTI":
+                    errors.append(f"{ptag}.measured_on: senza misura la data è null (salvo CONFLITTO_FONTI: la data comune ai "
+                                  "valori in conflitto resta)")
                 if rc.iso_full(as_of) and rc.iso_partial(mo) and len(mo) == 10 and mo > as_of:
                     errors.append(f"{ptag}.measured_on: data successiva alla data della scheda")
 
@@ -169,9 +170,17 @@ def validate(doc):
             continue
         _ident(rv, tag, r"^RV-\d{2,}$", rvids, errors, "RV-nn")
         d = rv.get("date")
-        if not rc.iso_full(d):
-            errors.append(f"{tag}.date: data ISO richiesta")
-        else:
+        ds = rv.get("date_status")
+        if d is None:
+            # data del riesame non detta: null con date_status MANCANTE, mai la data della scheda; impedisce COMPLETO
+            if ds != "MANCANTE":
+                errors.append(f"{tag}.date: data non detta = null con date_status MANCANTE (mai la data della scheda)")
+            tally.gap(f"{tag}.date (MANCANTE)")
+        elif ds is not None and ds not in rc.SOLID:
+            errors.append(f"{tag}.date_status: con una data, null oppure VERIFICATO, DICHIARATO o DECISIONE_APPROVATA")
+        if d is not None and not rc.iso_full(d):
+            errors.append(f"{tag}.date: data ISO (AAAA-MM-GG) oppure null con date_status MANCANTE")
+        elif d is not None:
             if last is not None and d < last:
                 errors.append(f"{tag}.date: i riesami si elencano in ordine di data (la storia non si riscrive né si riordina)")
             last = d
@@ -183,9 +192,13 @@ def validate(doc):
             reviewed.add(rv["risk_id"])
         if rv.get("indicator_id") is not None and rv["indicator_id"] not in iids:
             errors.append(f"{tag}.indicator_id: indicatore inesistente nel documento")
-        if not rc.text(rv.get("change")) or rc.placeholder(rv.get("change")):
-            errors.append(f"{tag}.change: esito o cambiamento dichiarato (testo) richiesto, non un segnaposto")
+        if rv.get("change") is None:
+            # esito non dichiarato (per esempio solo misure): null con una nota; impedisce COMPLETO
+            if not rc.text(rv.get("note")):
+                errors.append(f"{tag}.change: esito o cambiamento dichiarato (testo), oppure null con una nota se l'utente non lo dice")
+            tally.gap(f"{tag}.change (MANCANTE)")
         else:
+            rc.check_text(rv, "change", tag, errors, quotes=True, datum=True)
             _txt(rv, "change", tag, errors, quotes=True)
         _txt(rv, "evidence", tag, errors, quotes=True)
         st = _fact(tag, rv, errors, tally, allowed=REVIEW_STATUSES)
@@ -217,10 +230,8 @@ def validate(doc):
             errors.append(f"{tag}: oggetto richiesto")
             continue
         _ident(dl, tag, r"^S-\d{2,}$", dids, errors, "S-nn")
-        if not rc.text(dl.get("description")) or rc.placeholder(dl.get("description")):
-            errors.append(f"{tag}.description: testo richiesto (non un segnaposto)")
-        else:
-            _txt(dl, "description", tag, errors)
+        rc.check_text(dl, "description", tag, errors, required=True, datum=True)
+        _txt(dl, "description", tag, errors)
         if dl.get("risk_id") is not None and dl["risk_id"] not in rids:
             errors.append(f"{tag}.risk_id: rischio inesistente nel documento")
         if dl.get("due") is not None and not rc.iso_full(dl["due"]):
@@ -249,10 +260,8 @@ def validate(doc):
                 errors.append(f"{tag}: una voce PROPOSTA non ha origine dichiarata o documentale: description e source null (nessun rischio inventato)")
             _fact(tag, e, errors, tally, allowed=EMERGING_STATUSES)
         else:
-            if not rc.text(e.get("description")) or rc.placeholder(e.get("description")):
-                errors.append(f"{tag}.description: testo richiesto (non un segnaposto)")
-            else:
-                _txt(e, "description", tag, errors)
+            rc.check_text(e, "description", tag, errors, required=True, datum=True)
+            _txt(e, "description", tag, errors)
             _fact(tag, e, errors, tally, allowed=EMERGING_STATUSES)
             if st in rc.STATUSES and e.get("source") is None:
                 errors.append(f"{tag}.source: un rischio emergente ha origine dichiarata o documentale; altrimenti PROPOSTA")

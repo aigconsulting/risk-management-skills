@@ -89,10 +89,7 @@ def validate(doc):
         if not isinstance(p.get("id"), str) or not PROBLEM_ID.match(p["id"]) or p["id"] in pids:
             errors.append(f"{tag}.id: formato PR-nn univoco")
         pids.add(p.get("id"))
-        if not rc.text(p.get("description")) or rc.placeholder(p.get("description")):
-            errors.append(f"{tag}.description: testo richiesto (non un segnaposto)")
-        elif rc.MERIT.search(p["description"]):
-            errors.append(f"{tag}.description: nessuna conclusione di merito o giudizio sul livello di rischio")
+        rc.check_text(p, "description", tag, errors, required=True, datum=True)
         st = rc.check_fact(tag, p, errors, tally, allowed={"VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE"},
                            essential=False)   # i problemi già manifestati non sono il risultato di questa skill
         if st and p.get("source") is None:
@@ -134,7 +131,7 @@ def validate(doc):
             continue
         sts.append(st)
         for k in ("event", "consequence"):
-            rc.check_text(r, k, tag, errors)
+            rc.check_text(r, k, tag, errors, datum=True)
         causes = r.get("causes")
         if causes is not None:
             if not isinstance(causes, list) or not causes or not all(rc.text(c) and not rc.placeholder(c) for c in causes):
@@ -156,10 +153,18 @@ def validate(doc):
             continue
         if r.get("related_problem_id") is not None:
             errors.append(f"{tag}.related_problem_id: ammesso solo per una voce PROPOSTA")
-        rc.check_fact(tag, r, errors, tally, datum=("event",))
-        if st != "CONFLITTO_FONTI":
+        src = r.get("source")
+        # documento citato e non esaminato: l'evento si scrive solo se l'utente lo dice; altrimenti null con
+        # NON_VERIFICABILE o DA_CONFERMARE (non si inventa, non è una PROPOSTA: l'origine è dichiarata)
+        unexamined = isinstance(src, dict) and src.get("kind") == "documento" and src.get("examined") is False
+        event_unknown_ok = ev is None and st in ("NON_VERIFICABILE", "DA_CONFERMARE") and unexamined
+        rc.check_fact(tag, r, errors, tally, datum=() if event_unknown_ok else ("event",))
+        if event_unknown_ok:
+            pass
+        elif st != "CONFLITTO_FONTI":
             if not rc.text(ev):
-                errors.append(f"{tag}.event: richiesto")
+                errors.append(f"{tag}.event: richiesto (null solo con CONFLITTO_FONTI, oppure con NON_VERIFICABILE o DA_CONFERMARE "
+                              "se la fonte è un documento citato e non esaminato)")
             if r.get("source") is None:
                 errors.append(f"{tag}.source: ogni rischio ha origine dichiarata o documentale (source); altrimenti PROPOSTA")
             ne = (ev or "").strip().lower()

@@ -298,3 +298,38 @@ class LexicalFilters(unittest.TestCase):
         self.assertEqual(validate(a), [])
         a["reviews"][0]["note"] = "Si consiglia di ridurre la soglia"
         self.assertTrue(any("note" in e for e in validate(a)))
+
+
+class UnknownValues(unittest.TestCase):
+    """Tema 5: evento, data ed esito del riesame non detti restano null e impediscono COMPLETO (RM 01, 02, 06, 07, 09)."""
+
+    def test_event_null_with_note_not_placeholder(self):
+        a = sample(); a["risks"][0]["event"] = "Evento non descritto nel messaggio: rischio indicato solo con l'identificativo R-001"
+        self.assertTrue(any("un dato ignoto è null" in e for e in validate(a)))
+        a["risks"][0]["event"] = None
+        self.assertTrue(any("null solo con una nota" in e for e in validate(a)))
+        a["risks"][0]["note"] = "L'utente indica il rischio solo come R-001: evento da chiedere"
+        self.assertEqual(validate(a), [])
+        c = complete(); c["risks"][0].update(event=None, note="Evento non descritto dall'utente")
+        self.assertTrue(any("event (MANCANTE)" in e for e in validate(c)))
+
+    def test_review_date_null_with_status(self):
+        a = sample(); a["reviews"][0]["date"] = None
+        self.assertTrue(any("date_status MANCANTE" in e for e in validate(a)))
+        a["reviews"][0]["date_status"] = "MANCANTE"
+        self.assertEqual(validate(a), [])
+        c = complete(); c["reviews"][0].update(date=None, date_status="MANCANTE")
+        self.assertTrue(any("date (MANCANTE)" in e for e in validate(c)))
+
+    def test_review_without_declared_outcome(self):
+        a = sample(); a["reviews"][0]["change"] = None
+        self.assertTrue(any("oppure null con una nota" in e for e in validate(a)))
+        a["reviews"][0]["note"] = "L'utente riporta solo la misura, non l'esito del riesame"
+        self.assertEqual(validate(a), [])
+
+    def test_conflict_keeps_common_measurement_date(self):
+        a = sample(); m = a["indicators"][0]["measurement"]
+        m.update(value=None, status="CONFLITTO_FONTI", source=None, conflict_sources=[copy.deepcopy(DOC_A), copy.deepcopy(DOC_B)])
+        self.assertEqual(validate(a), [])
+        m.update(status="MANCANTE", conflict_sources=None)
+        self.assertTrue(any("senza misura la data è null" in e for e in validate(a)))

@@ -93,10 +93,7 @@ def validate(doc):
         elif rid in rids:
             errors.append(f"{tag}.id: identificativo duplicato {rid!r}")
         rids.add(rid)
-        if not rc.text(r.get("event")) or rc.placeholder(r.get("event")):
-            errors.append(f"{tag}.event: testo richiesto (non un segnaposto)")
-        elif rc.MERIT.search(r["event"]):
-            errors.append(f"{tag}.event: nessuna conclusione di merito o giudizio sul livello di rischio")
+        rc.check_text(r, "event", tag, errors, required=True, datum=True)
         st = rc.check_fact(tag, r, errors, tally, allowed=RISK_STATUSES)
         if st and r.get("source") is None:
             errors.append(f"{tag}.source: il rischio da trattare cita la sua fonte (registro o dichiarazione)")
@@ -124,10 +121,8 @@ def validate(doc):
         opt = t.get("option")
         if opt not in OPTIONS:
             errors.append(f"{tag}.option: una tra {list(OPTIONS)}")
-        if not rc.text(t.get("description")) or rc.placeholder(t.get("description")):
-            errors.append(f"{tag}.description: testo richiesto (non un segnaposto)")
-        else:
-            _txt(t, "description", tag, errors)
+        rc.check_text(t, "description", tag, errors, required=True, datum=True)
+        _txt(t, "description", tag, errors)
         st = t.get("status")
         if st not in rc.STATUSES:
             errors.append(f"{tag}.status: stato {st!r} non ammesso; stati ammessi: {rc.VOC}")

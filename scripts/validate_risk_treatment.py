@@ -31,16 +31,37 @@ FORBIDDEN = rc.FORBIDDEN_COMMON | {"probability", "impact", "index", "inherent",
 CLAIM = re.compile(
     r"\b((riduc\w+|abbatt\w+|elimin\w+|azzer\w+|annull\w+)\s+(il|del|dal|dello)\s+rischio|rischio\s+(residuo|target)|"
     r"pi[uù] efficac\w*|molto efficac\w*|risolutiv\w*|definitiv\w*|pi[uù] economic\w*|meno costos\w*)\b", re.IGNORECASE)
+# Variazioni quantitative di probabilità, impatto, rischio o efficacia (frazioni, multipli, percentuali): sono valutazioni
+# (residuo o target) che spettano a risk-assessment. Un effetto dichiarato dall'utente in questi termini si riporta solo come
+# citazione fra «» in expected_effect.description, con un'avvertenza in limits.
+QUANT = re.compile(
+    r"(\b(dimezz\w+|raddoppi\w+|triplic\w+|azzer\w+)|\b(riduc|abbatt|diminu|tagli|abbass)\w*\s+(del|di|dello)\s+\d+|"
+    r"\b\d+([.,]\d+)?\s*(%|per\s*cento)|\bun\s+(terzo|quarto|decimo)\b|\bdella\s+metà\b)", re.IGNORECASE)
+CLAIM_ALL = re.compile(CLAIM.pattern + "|" + QUANT.pattern, re.IGNORECASE)
 RISK_ID = re.compile(r"^R-\d{3,}$")
 TREAT_ID = re.compile(r"^T-\d{2,}$")
 
 
-def _txt(obj, key, tag, errors, required=False):
-    rc.check_text(obj, key, tag, errors, required)
+def _txt(obj, key, tag, errors, required=False, quotes=False):
+    rc.check_text(obj, key, tag, errors, required, quotes=quotes)
     v = obj.get(key)
-    if isinstance(v, str) and CLAIM.search(v):
+    scan = rc.unquoted(v) if quotes else v
+    if isinstance(scan, str) and CLAIM.search(scan):
         errors.append(f"{tag}.{key}: nessun esito, residuo, target o confronto di efficacia o costo attribuito dalla skill "
                       "(l'effetto atteso è un dato dichiarato dall'utente nel campo expected_effect)")
+    elif isinstance(scan, str) and QUANT.search(scan):
+        errors.append(f"{tag}.{key}: una variazione di probabilità, impatto o efficacia espressa come frazione o percentuale "
+                      "si riporta solo come citazione dell'utente fra «» in expected_effect.description, con avvertenza in limits")
+        return False
+    return isinstance(v, str) and QUANT.search(v) is not None
+
+
+def _inherit(part, t, st):
+    """Costo o effetto NON_APPLICABILE di un'opzione NON_APPLICABILE: vale la fonte che dichiara l'opzione non praticabile."""
+    if st == "NON_APPLICABILE" and isinstance(part, dict) and part.get("status") == "NON_APPLICABILE" and part.get("source") is None \
+            and isinstance(t.get("source"), dict):
+        return dict(part, source=t["source"])
+    return part
 
 
 def validate(doc):
@@ -52,7 +73,7 @@ def validate(doc):
     if doc.get("analysis_type") != "piano_opzioni_trattamento":
         errors.append("analysis_type: deve essere 'piano_opzioni_trattamento'")
     outcome = rc.check_outcome_basics(doc, errors)
-    limits_ok = rc.check_limits(doc, errors)
+    rc.check_limits(doc, errors)
 
     ctx = doc.get("context")
     if not isinstance(ctx, dict):
@@ -80,11 +101,8 @@ def validate(doc):
         elif rid in rids:
             errors.append(f"{tag}.id: identificativo duplicato {rid!r}")
         rids.add(rid)
-        if not rc.text(r.get("event")) or rc.placeholder(r.get("event")):
-            errors.append(f"{tag}.event: testo richiesto (non un segnaposto)")
-        elif rc.MERIT.search(r["event"]):
-            errors.append(f"{tag}.event: nessuna conclusione di merito o giudizio sul livello di rischio")
-        st = rc.check_fact(tag, r, errors, tally, allowed=RISK_STATUSES)
+        rc.check_text(r, "event", tag, errors, required=True, datum=True)
+        st = rc.check_fact(tag, r, errors, tally, allowed=RISK_STATUSES, complete=rc.COMPLETE_OK_CHOICE)   # rischio fornito dall'utente
         if st and r.get("source") is None:
             errors.append(f"{tag}.source: il rischio da trattare cita la sua fonte (registro o dichiarazione)")
         if st in rc.SOLID:
@@ -97,7 +115,7 @@ def validate(doc):
         treatments = []
     tids = set()
     by_risk = {}
-    cost_effect_ok = True
+    quoted_quant = False
     for i, t in enumerate(treatments):
         tag = f"treatments[{i}]"
         if not isinstance(t, dict):
@@ -106,15 +124,12 @@ def validate(doc):
         if not isinstance(t.get("id"), str) or not TREAT_ID.match(t["id"]) or t["id"] in tids:
             errors.append(f"{tag}.id: formato T-nn univoco")
         tids.add(t.get("id"))
-        if t.get("risk_id") not in rids:
-            errors.append(f"{tag}.risk_id: rischio inesistente nel documento")
+        refs = rc.check_risk_refs(t, tag, errors, rids)   # risk_ids per un'opzione comune a più rischi (costi non sommati)
         opt = t.get("option")
         if opt not in OPTIONS:
             errors.append(f"{tag}.option: una tra {list(OPTIONS)}")
-        if not rc.text(t.get("description")) or rc.placeholder(t.get("description")):
-            errors.append(f"{tag}.description: testo richiesto (non un segnaposto)")
-        else:
-            _txt(t, "description", tag, errors)
+        rc.check_text(t, "description", tag, errors, required=True, datum=True)
+        _txt(t, "description", tag, errors)
         st = t.get("status")
         if st not in rc.STATUSES:
             errors.append(f"{tag}.status: stato {st!r} non ammesso; stati ammessi: {rc.VOC}")
@@ -123,13 +138,15 @@ def validate(doc):
                           "(PROPOSTA finché manca la decisione approvata con riferimento)")
         src = t.get("source")
         if src is not None:
-            rc.check_source(src, f"{tag}.source", errors, tally)
+            # l'atto di approvazione citato e non esaminato è regolato da approval_examined, non blocca come documento mancante
+            rc.check_source(src, f"{tag}.source", errors, tally if st != "DECISIONE_APPROVATA" else None)
         asrc = t.get("approval_source")
         if asrc is not None and (not rc.text(asrc) or rc.placeholder(asrc)):
             errors.append(f"{tag}.approval_source: riferimento della decisione (testo) oppure null (non un segnaposto)")
             asrc = None
         if st == "DECISIONE_APPROVATA" and not rc.text(asrc):
             errors.append(f"{tag}: DECISIONE_APPROVATA senza approval_source (l'accettazione o la scelta valgono solo con il riferimento dichiarato dall'utente)")
+        rc.check_approval(t, tag, errors, tally, st)
         if st != "DECISIONE_APPROVATA" and asrc is not None:
             errors.append(f"{tag}.approval_source: ammesso solo con DECISIONE_APPROVATA")
         if st == "NON_APPLICABILE" and src is None:
@@ -144,15 +161,14 @@ def validate(doc):
         dep = t.get("dependencies")
         if dep is not None and (not isinstance(dep, list) or not all(rc.text(x) and not rc.placeholder(x) for x in dep)):
             errors.append(f"{tag}.dependencies: elenco di testi veri oppure null")
-        _txt(t, "note", tag, errors)
+        _txt(t, "note", tag, errors, quotes=True)
 
         # costo ed effetto atteso: dati dichiarati, mai inventati
         cost = t.get("cost")
         if not isinstance(cost, dict):
             errors.append(f"{tag}.cost: oggetto {{value, unit, status, source, note}} richiesto (value null e MANCANTE se ignoto)")
-            cost_effect_ok = False
         else:
-            cs = rc.check_fact(f"{tag}.cost", cost, errors, tally, datum=("value",), extra=CLAIM)
+            cs = rc.check_fact(f"{tag}.cost", _inherit(cost, t, st), errors, tally, datum=("value",), extra=CLAIM_ALL)
             v, u = cost.get("value"), cost.get("unit")
             if v is not None:
                 if not rc.num(v) or v < 0:
@@ -167,45 +183,60 @@ def validate(doc):
                     errors.append(f"{tag}.cost.unit: {u!r} diversa dalla valuta della scheda {currency!r} (nessuna conversione)")
             elif u is not None:
                 errors.append(f"{tag}.cost.unit: senza importo l'unità è null")
-            if cs not in rc.SOLID and cs != "NON_APPLICABILE":
-                cost_effect_ok = False
+            quotes = cost.get("quotes")
+            if quotes is not None:
+                # più offerte alternative per la stessa opzione: non sono un conflitto fra fonti sullo stesso dato; il costo
+                # resta null e MANCANTE finché l'organizzazione non sceglie l'offerta
+                if v is not None or cs != "MANCANTE":
+                    errors.append(f"{tag}.cost.quotes: con più offerte alternative value è null e lo stato MANCANTE finché non si sceglie")
+                if not isinstance(quotes, list) or len(quotes) < 2:
+                    errors.append(f"{tag}.cost.quotes: elenco di almeno due offerte {{value, unit, status, source, note}}")
+                else:
+                    for j, q in enumerate(quotes):
+                        qtag = f"{tag}.cost.quotes[{j}]"
+                        rc.check_fact(qtag, q, errors, tally, datum=("value",), allowed={"VERIFICATO", "DICHIARATO"},
+                                           extra=CLAIM_ALL)
+                        if not isinstance(q, dict):
+                            continue
+                        if not rc.num(q.get("value")) or q["value"] < 0:
+                            errors.append(f"{qtag}.value: numero finito >= 0")
+                        if q.get("source") is None:
+                            errors.append(f"{qtag}.source: ogni offerta ha la sua fonte")
+                        if not rc.text(q.get("unit")) or (currency is not None and q.get("unit") != currency):
+                            errors.append(f"{qtag}.unit: valuta della scheda richiesta")
         eff = t.get("expected_effect")
         if not isinstance(eff, dict):
             errors.append(f"{tag}.expected_effect: oggetto {{description, status, source, note}} richiesto (description null e MANCANTE se ignoto)")
-            cost_effect_ok = False
         else:
-            es = rc.check_fact(f"{tag}.expected_effect", eff, errors, tally, datum=("description",), extra=CLAIM)
-            _txt(eff, "description", f"{tag}.expected_effect", errors)
+            rc.check_fact(f"{tag}.expected_effect", _inherit(eff, t, st), errors, tally, datum=("description",), extra=CLAIM_ALL)
+            if _txt(eff, "description", f"{tag}.expected_effect", errors, quotes=True):
+                quoted_quant = True
             if eff.get("description") is not None and eff.get("source") is None:
                 errors.append(f"{tag}.expected_effect: l'effetto atteso lo dichiara l'utente o un documento (source); la skill non lo inventa")
-            if es not in rc.SOLID and es != "NON_APPLICABILE":
-                cost_effect_ok = False
-        if t.get("risk_id") in rids and opt in OPTIONS:
-            by_risk.setdefault(t["risk_id"], {})
-            if opt in by_risk[t["risk_id"]]:
-                errors.append(f"{tag}.option: opzione {opt!r} già presente per {t['risk_id']} (un solo trattamento per opzione: più misure vanno nella descrizione)")
-            by_risk[t["risk_id"]][opt] = st
+        for rid in refs if opt in OPTIONS else []:
+            by_risk.setdefault(rid, {})
+            if opt in by_risk[rid]:
+                errors.append(f"{tag}.option: opzione {opt!r} già presente per {rid} (un solo trattamento per opzione: più misure "
+                              "vanno nella descrizione, più offerte in cost.quotes)")
+            by_risk[rid][opt] = st
 
+    if quoted_quant and not any(isinstance(x, str) and re.search(r"effett", x, re.IGNORECASE) for x in (doc.get("limits") or [])):
+        errors.append("limits: un effetto dichiarato come variazione quantitativa («dimezza…», «del 30%») richiede un'avvertenza "
+                      "in limits (è la stima di chi la dichiara, non un residuo né un target)")
     rc.check_pending(doc, errors, tally, rids)
-    qs = doc.get("questions")
-    if qs is not None and (not isinstance(qs, list) or not all(rc.text(q) and not rc.placeholder(q) for q in qs)):
-        errors.append("questions: elenco di testi veri (non segnaposto) oppure null")
+    rc.check_questions(doc, errors)
 
-    usable_core = any(rid in solid_ids and by_risk.get(rid) for rid in rids)
+    # risultato: almeno un rischio utilizzabile con almeno un trattamento; dati dell'utente mancanti: nessun rischio da trattare
+    has_result = any(rid in solid_ids and by_risk.get(rid) for rid in rids)
     data_missing = not risks
-    if outcome:
-        rc.check_outcome_rules(outcome, errors, tally, usable_core, data_missing)
-    if outcome == "COMPLETO":
-        for rid in sorted(x for x in rids if isinstance(x, str)):
-            if rid not in solid_ids:
-                errors.append(f"outcome COMPLETO: il rischio {rid} non è VERIFICATO, DICHIARATO o DECISIONE_APPROVATA")
-            missing = [o for o in OPTIONS if o not in by_risk.get(rid, {})]
-            if missing:
-                errors.append(f"outcome COMPLETO richiede le quattro opzioni considerate per {rid}: mancano {missing}")
-        if not cost_effect_ok:
-            errors.append("outcome COMPLETO incompatibile con costi o effetti attesi non dichiarati o non verificati")
-        if not limits_ok:
-            errors.append("outcome COMPLETO richiede limits non vuoto")
+    blockers = []
+    for rid in sorted(x for x in rids if isinstance(x, str)):
+        if rid not in solid_ids:
+            blockers.append(f"rischio {rid} non utilizzabile")
+        missing = [o for o in OPTIONS if o not in by_risk.get(rid, {})]
+        if missing:
+            blockers.append(f"opzioni non considerate per {rid}: {missing}")
+    rc.finish(doc, outcome, errors, tally, has_result, data_missing, blockers)
     return errors
 
 

@@ -7,6 +7,7 @@
     "La scheda registra indicatori, esiti di riesame e scadenze come dichiarati: non valuta l'adeguatezza dei controlli né il livello di rischio",
     "Nessuna chiusura di rischio senza decisione approvata con riferimento"
   ],
+  "refused_requests": [],
   "context": {
     "as_of": "2026-03-01"
   },

@@ -19,6 +19,20 @@ def sample():
     return copy.deepcopy(json.loads(EXAMPLE.read_text(encoding="utf-8")))
 
 
+def verify_all(node, doc=None):
+    """Porta a VERIFICATO (documento esaminato e datato) ogni voce DICHIARATO: per i fatti COMPLETO non ammette dichiarazioni non esaminate (le scelte dell'organizzazione bastano DICHIARATO)."""
+    doc = doc or DOC_B
+    if isinstance(node, dict):
+        if node.get("status") == "DICHIARATO" and isinstance(node.get("source"), dict):
+            node["status"] = "VERIFICATO"; node["source"] = copy.deepcopy(doc)
+        for v in node.values():
+            verify_all(v, doc)
+    elif isinstance(node, list):
+        for v in node:
+            verify_all(v, doc)
+    return node
+
+
 def complete():
     d = sample()
     d["register_errors"] = None
@@ -29,6 +43,7 @@ def complete():
     d["deadlines"][1].update(due="2026-05-15", status="DICHIARATO", source=copy.deepcopy(MSG), note=None)
     d["emerging_risks"] = []
     d["outcome"] = "COMPLETO"; d["outcome_reason"] = None
+    verify_all(d)
     return d
 
 
@@ -72,6 +87,10 @@ class ValidateMonitoring(unittest.TestCase):
         a = sample(); a["reviews"][0]["closure"] = True
         self.bad(a, "nessuna chiusura automatica")
         a["reviews"][0].update(status="DECISIONE_APPROVATA", approval_source="Verbale del comitato rischi del 2026-03-01 (citato dall'utente)")
+        self.bad(a, "approval_examined: true o false")
+        a["reviews"][0]["approval_examined"] = False
+        self.bad(a, "richiede un'avvertenza in limits")
+        a["limits"].append("Il verbale del comitato rischi del 2026-03-01 che chiude R-001 è citato dall'utente e non esaminato")
         self.assertEqual(validate(a), [])
         a["reviews"][0]["approval_source"] = None
         self.bad(a, "DECISIONE_APPROVATA senza approval_source")
@@ -219,7 +238,7 @@ class ValidateMonitoring(unittest.TestCase):
         a = complete(); a["reviews"] = a["reviews"][:1]
         self.bad(a, "un riesame dichiarato per R-002")
         a = complete(); a["indicators"][0]["threshold"]["status"] = "IPOTESI"
-        self.bad(a, "solo ipotizzate")
+        self.bad(a, "threshold (IPOTESI)")
         a = complete(); a["indicators"][0]["measurement"].update(value=None, measured_on=None, status="MANCANTE", source=None)
         self.bad(a, "MANCANTE")
         a = complete(); a["emerging_risks"] = [sample()["emerging_risks"][0]]
@@ -227,11 +246,24 @@ class ValidateMonitoring(unittest.TestCase):
         a = complete(); a["register_errors"] = ["R-001: errore del validatore"]
         self.bad(a, "register_errors")
         a = complete(); a["risks"][1]["status"] = "DA_CONFERMARE"
-        self.bad(a, "non è VERIFICATO o DICHIARATO")
+        self.bad(a, "(DA_CONFERMARE)")
         a = complete(); a["reviews"][1]["source"] = copy.deepcopy(DOC_UNEXAMINED)
-        self.bad(a, "documenti citati e non esaminati")
+        self.bad(a, "documento citato e non esaminato")
         a = complete(); a["risks"] = []
-        self.bad(a, "richiede i rischi del registro")
+        self.bad(a, "rischi del registro assenti")
+        a = complete(); a["reviews"][1].update(status="DICHIARATO", source=copy.deepcopy(MSG))
+        self.bad(a, "reviews[1] (DICHIARATO)")   # l'esito di un riesame è un fatto
+        a = complete(); a["indicators"][0]["measurement"].update(status="DICHIARATO", source=copy.deepcopy(MSG))
+        self.bad(a, "measurement (DICHIARATO)")   # la misura di un indicatore è un fatto
+
+    def test_risks_declared_in_chat_are_complete(self):
+        # i rischi da monitorare forniti dall'utente sono una segnalazione dell'organizzazione: DICHIARATO con riferimento basta
+        a = complete()
+        for r in a["risks"]:
+            r.update(status="DICHIARATO", source=copy.deepcopy(MSG))
+        self.assertEqual(validate(a), [])
+        a["risks"][0]["source"] = dict(copy.deepcopy(MSG), reported_by="responsabile di stabilimento")
+        self.bad(a, "risks[0] (DICHIARATO)")
         a = complete(); a["deadlines"][1].update(due=None, status="MANCANTE", source=None)
         self.bad(a, "MANCANTE")
 
@@ -241,11 +273,11 @@ class ValidateMonitoring(unittest.TestCase):
         none = sample(); none["reviews"] = []; none["indicators"] = []; none["deadlines"] = []; none["emerging_risks"] = []
         none["pending_decisions"] = []
         none["outcome"] = "PARZIALE"
-        self.bad(none, "PARZIALE richiede almeno un elemento essenziale")
+        self.bad(none, "PARZIALE richiede almeno un risultato")
         none["outcome"] = "BLOCCATO_DA_DATI"; none["outcome_reason"] = "Nessun indicatore, riesame o scadenza fornito"
         self.assertEqual(validate(none), [])
         none["outcome"] = "BLOCCATO_DA_FONTI"
-        self.bad(none, "richiede un dato CONFLITTO_FONTI")
+        self.bad(none, "richiede un dato essenziale CONFLITTO_FONTI")
 
     def test_blocked_da_fonti_when_only_unexamined_document(self):
         a = sample()
@@ -261,3 +293,77 @@ class ValidateMonitoring(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LexicalFilters(unittest.TestCase):
+    """Tema 9 della prima prova cieca: le parole dell'utente citate fra «» non fanno scattare i filtri."""
+
+    def test_quoted_user_words_allowed_in_change_and_note(self):
+        a = sample(); a["reviews"][0]["change"] = "L'utente dichiara: «collaudo eseguito, rischio sotto controllo»"
+        self.assertEqual(validate(a), [])
+        a["reviews"][0]["change"] = "Collaudo eseguito, rischio sotto controllo"
+        self.assertTrue(any("change" in e for e in validate(a)))
+
+    def test_organ_names_are_not_advice(self):
+        a = sample(); a["reviews"][0]["note"] = "Soglia approvata dal Consiglio di amministrazione"
+        self.assertEqual(validate(a), [])
+        a["reviews"][0]["note"] = "Si consiglia di ridurre la soglia"
+        self.assertTrue(any("note" in e for e in validate(a)))
+
+
+class UnknownValues(unittest.TestCase):
+    """Tema 5: evento, data ed esito del riesame non detti restano null e impediscono COMPLETO (RM 01, 02, 06, 07, 09)."""
+
+    def test_event_null_with_note_not_placeholder(self):
+        a = sample(); a["risks"][0]["event"] = "Evento non descritto nel messaggio: rischio indicato solo con l'identificativo R-001"
+        self.assertTrue(any("un dato ignoto è null" in e for e in validate(a)))
+        a["risks"][0]["event"] = None
+        self.assertTrue(any("null solo con una nota" in e for e in validate(a)))
+        a["risks"][0]["note"] = "L'utente indica il rischio solo come R-001: evento da chiedere"
+        self.assertEqual(validate(a), [])
+        c = complete(); c["risks"][0].update(event=None, note="Evento non descritto dall'utente")
+        self.assertTrue(any("event (MANCANTE)" in e for e in validate(c)))
+
+    def test_review_date_null_with_status(self):
+        a = sample(); a["reviews"][0]["date"] = None
+        self.assertTrue(any("date_status MANCANTE" in e for e in validate(a)))
+        a["reviews"][0]["date_status"] = "MANCANTE"
+        self.assertEqual(validate(a), [])
+        c = complete(); c["reviews"][0].update(date=None, date_status="MANCANTE")
+        self.assertTrue(any("date (MANCANTE)" in e for e in validate(c)))
+
+    def test_review_without_declared_outcome(self):
+        a = sample(); a["reviews"][0]["change"] = None
+        self.assertTrue(any("oppure null con una nota" in e for e in validate(a)))
+        a["reviews"][0]["note"] = "L'utente riporta solo la misura, non l'esito del riesame"
+        self.assertEqual(validate(a), [])
+
+    def test_conflict_keeps_common_measurement_date(self):
+        a = sample(); m = a["indicators"][0]["measurement"]
+        m.update(value=None, status="CONFLITTO_FONTI", source=None, conflict_sources=[copy.deepcopy(DOC_A), copy.deepcopy(DOC_B)])
+        self.assertEqual(validate(a), [])
+        m.update(status="MANCANTE", conflict_sources=None)
+        self.assertTrue(any("senza misura la data è null" in e for e in validate(a)))
+
+
+class SharedItems(unittest.TestCase):
+    """Tema 10: indicatori e scadenze comuni a più rischi (RM 01, 10)."""
+
+    def test_indicator_and_deadline_for_several_risks(self):
+        a = sample(); a["indicators"][0].pop("risk_id"); a["indicators"][0]["risk_ids"] = ["R-001", "R-002"]
+        a["deadlines"][0]["risk_ids"] = ["R-001", "R-002"]; a["deadlines"][0].pop("risk_id")
+        self.assertEqual(validate(a), [])
+        a["deadlines"][0]["risk_ids"] = ["R-001", "R-001"]
+        self.assertTrue(any("almeno due rischi distinti" in e for e in validate(a)))
+
+
+class TestCaseTwoRegister(unittest.TestCase):
+    """Il caso 2 dei test-cases incolla un registro con un solo errore da riportare senza correggerlo."""
+
+    def test_pasted_register_has_exactly_the_error_to_report(self):
+        import re
+        from scripts.validate_register import validate as validate_register
+        md = (ROOT / "risk-monitoring-reviewer" / "references" / "test-cases.md").read_text(encoding="utf-8")
+        block = re.search(r"## Registro incollato nel caso 2.*?```json\n(.*?)```", md, re.S).group(1)
+        self.assertEqual(validate_register(json.loads(block)),
+                         ["R-001.residual: valori senza controllo VERIFICATO e evidenza di efficacia: usare target"])

@@ -19,6 +19,20 @@ def sample():
     return copy.deepcopy(json.loads(EXAMPLE.read_text(encoding="utf-8")))
 
 
+def verify_all(node, doc=None):
+    """Porta a VERIFICATO (documento esaminato e datato) ogni voce DICHIARATO: per i fatti COMPLETO non ammette dichiarazioni non esaminate (le scelte dell'organizzazione bastano DICHIARATO)."""
+    doc = doc or DOC_B
+    if isinstance(node, dict):
+        if node.get("status") == "DICHIARATO" and isinstance(node.get("source"), dict):
+            node["status"] = "VERIFICATO"; node["source"] = copy.deepcopy(doc)
+        for v in node.values():
+            verify_all(v, doc)
+    elif isinstance(node, list):
+        for v in node:
+            verify_all(v, doc)
+    return node
+
+
 def tr(doc, tid):
     return next(t for t in doc["treatments"] if t["id"] == tid)
 
@@ -29,8 +43,8 @@ def complete():
         t["cost"] = {"value": 1000, "unit": "EUR", "status": "DICHIARATO", "source": copy.deepcopy(MSG), "note": None}
         t["expected_effect"] = {"description": "Effetto atteso dichiarato dall'utente", "status": "DICHIARATO",
                                 "source": copy.deepcopy(MSG), "note": None}
-    d["treatments"][0]["cost"].update(value=None, unit=None, status="NON_APPLICABILE", source=None)
-    d["treatments"][3]["cost"].update(value=None, unit=None, status="NON_APPLICABILE", source=None)
+    d["treatments"][0]["cost"].update(value=None, unit=None, status="NON_APPLICABILE", source=copy.deepcopy(MSG))
+    d["treatments"][3]["cost"].update(value=None, unit=None, status="NON_APPLICABILE", source=copy.deepcopy(MSG))
     # R-002: le quattro opzioni
     base = tr(d, "T-05")
     d["treatments"] = [t for t in d["treatments"] if t["risk_id"] == "R-001"]
@@ -41,6 +55,7 @@ def complete():
         t["expected_effect"] = {"description": "Effetto atteso dichiarato dall'utente", "status": "DICHIARATO", "source": copy.deepcopy(MSG), "note": None}
         d["treatments"].append(t)
     d["outcome"] = "COMPLETO"; d["outcome_reason"] = None
+    verify_all(d)
     return d
 
 
@@ -78,7 +93,11 @@ class ValidateTreatment(unittest.TestCase):
         a = sample(); t = tr(a, "T-04"); t["status"] = "DECISIONE_APPROVATA"
         self.bad(a, "DECISIONE_APPROVATA senza approval_source")
         t["approval_source"] = "Dichiarazione dell'utente del 2026-03-01: il CdA ha accettato il rischio (verbale non esaminato)"
+        self.bad(a, "approval_examined: true o false")
+        t["approval_examined"] = False
         self.assertEqual(validate(a), [])
+        a["limits"] = a["limits"][:1]
+        self.bad(a, "richiede un'avvertenza in limits")
 
     def test_proposal_stays_proposal_without_approval(self):
         a = sample(); self.assertEqual(tr(a, "T-01")["status"], "PROPOSTA")
@@ -211,27 +230,39 @@ class ValidateTreatment(unittest.TestCase):
 
     def test_complete_requires_everything(self):
         a = complete(); a["treatments"] = [t for t in a["treatments"] if t["option"] != "evitare"]
-        self.bad(a, "le quattro opzioni")
+        self.bad(a, "opzioni non considerate per R-001")
         a = complete(); tr(a, "T-05")["cost"].update(value=None, unit=None, status="MANCANTE", source=None)
-        self.bad(a, "MANCANTE")
-        self.bad(a, "costi o effetti attesi")
+        self.bad(a, "cost (MANCANTE)")
         a = complete(); tr(a, "T-05")["expected_effect"].update(description=None, status="MANCANTE", source=None)
-        self.bad(a, "costi o effetti attesi")
+        self.bad(a, "expected_effect (MANCANTE)")
         a = complete(); a["risks"][1]["status"] = "DA_CONFERMARE"
-        self.bad(a, "non è VERIFICATO, DICHIARATO")
+        self.bad(a, "rischio R-002 non utilizzabile")
         a = complete(); tr(a, "T-05")["cost"]["source"] = copy.deepcopy(DOC_UNEXAMINED)
-        self.bad(a, "documenti citati e non esaminati")
+        self.bad(a, "documento citato e non esaminato")
+        a = complete(); tr(a, "T-05")["cost"].update(status="DICHIARATO", source=copy.deepcopy(MSG))
+        self.bad(a, "cost (DICHIARATO)")   # un costo è un fatto: DICHIARATO non basta
+        a = complete(); tr(a, "T-05")["expected_effect"].update(status="DICHIARATO", source=copy.deepcopy(MSG))
+        self.bad(a, "expected_effect (DICHIARATO)")
+
+    def test_risks_declared_in_chat_are_complete(self):
+        # i rischi da trattare forniti dall'utente sono una segnalazione dell'organizzazione: DICHIARATO con riferimento basta
+        a = complete()
+        for r in a["risks"]:
+            r.update(status="DICHIARATO", source=copy.deepcopy(MSG))
+        self.assertEqual(validate(a), [])
+        a["risks"][0]["source"] = copy.deepcopy(DOC_UNEXAMINED)
+        self.assertTrue(any("risks[0] (DICHIARATO)" in e for e in validate(a)))
 
     def test_blocked_and_partial_rules(self):
         a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
         self.bad(a, "l'esito è PARZIALE")
         none = sample(); none["risks"] = []; none["treatments"] = []; none["pending_decisions"] = []
         none["outcome"] = "PARZIALE"
-        self.bad(none, "PARZIALE richiede almeno un elemento essenziale")
+        self.bad(none, "PARZIALE richiede almeno un risultato")
         none["outcome"] = "BLOCCATO_DA_DATI"; none["outcome_reason"] = "Nessun rischio da trattare fornito"
         self.assertEqual(validate(none), [])
         none["outcome"] = "BLOCCATO_DA_FONTI"
-        self.bad(none, "richiede un dato CONFLITTO_FONTI")
+        self.bad(none, "richiede un dato essenziale CONFLITTO_FONTI")
 
     def test_blocked_da_fonti_with_unexamined_risk_source(self):
         a = sample()
@@ -245,3 +276,69 @@ class ValidateTreatment(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LexicalFilters(unittest.TestCase):
+    """Tema 9 della prima prova cieca: variazioni quantitative e citazioni dell'utente."""
+
+    def test_quantitative_effect_refused_unless_quoted(self):
+        a = sample(); eff = tr(a, "T-02")["expected_effect"]
+        eff["description"] = "Il collaudo dimezza la probabilità di guasto"
+        self.assertTrue(any("frazione o percentuale" in e for e in validate(a)))
+        a = sample(); tr(a, "T-05")["description"] = "Secondo fornitore: ritardi ridotti del 30%"
+        self.assertTrue(any("frazione o percentuale" in e for e in validate(a)))
+
+    def test_quoted_quantitative_effect_needs_warning_in_limits(self):
+        a = sample(); eff = tr(a, "T-02")["expected_effect"]
+        eff["description"] = "Secondo l'utente il collaudo «dimezza la probabilità di guasto»"
+        a["limits"] = [x for x in a["limits"] if "effett" not in x]
+        self.assertTrue(any("avvertenza" in e for e in validate(a)))
+        a["limits"].append("Gli effetti dichiarati come variazioni quantitative sono stime dell'utente, non residui né target")
+        self.assertEqual(validate(a), [])
+
+
+class SharedItemsAndQuotes(unittest.TestCase):
+    """Tema 10: opzioni comuni a più rischi (risk_ids) e offerte alternative (quotes) distinte dal conflitto (RT 01, 04, 10)."""
+
+    def test_shared_treatment_counts_for_each_risk(self):
+        a = complete()
+        a["treatments"] = [t for t in a["treatments"] if not (t["option"] == "evitare")]
+        shared = copy.deepcopy(tr(complete(), "T-01")); shared.pop("risk_id"); shared["risk_ids"] = ["R-001", "R-002"]
+        shared["note"] = "Stessa opzione per i due rischi: il costo non si somma"
+        a["treatments"].append(shared)
+        self.assertEqual(validate(a), [])
+        shared["risk_id"] = "R-001"
+        self.assertTrue(any("non entrambi" in e for e in validate(a)))
+        shared.pop("risk_id"); shared["risk_ids"] = ["R-001"]
+        self.assertTrue(any("almeno due rischi distinti" in e for e in validate(a)))
+        shared["risk_ids"] = ["R-001", "R-009"]
+        self.assertTrue(any("rischi inesistenti" in e for e in validate(a)))
+
+    def test_alternative_quotes_are_not_a_conflict(self):
+        a = sample(); c = tr(a, "T-03")["cost"]
+        c["quotes"] = [{"value": 3000, "unit": "EUR", "status": "VERIFICATO", "source": copy.deepcopy(DOC_A), "note": None},
+                       {"value": 4200, "unit": "EUR", "status": "VERIFICATO", "source": copy.deepcopy(DOC_B), "note": None}]
+        self.assertEqual(validate(a), [])
+        c.update(value=3000, unit="EUR", status="VERIFICATO", source=copy.deepcopy(DOC_A))
+        self.assertTrue(any("value è null e lo stato MANCANTE" in e for e in validate(a)))
+        a = sample(); tr(a, "T-03")["cost"]["quotes"] = [{"value": 3000, "unit": "EUR", "status": "VERIFICATO",
+                                                         "source": copy.deepcopy(DOC_A), "note": None}]
+        self.assertTrue(any("almeno due offerte" in e for e in validate(a)))
+
+    def test_third_party_source_is_still_a_user_declaration(self):
+        a = sample(); c = tr(a, "T-03")["cost"]
+        src = dict(MSG, reported_by="Agente assicurativo, secondo l'utente")
+        c.update(value=3000, unit="EUR", status="DICHIARATO", source=src)
+        self.assertEqual(validate(a), [])
+        c["status"] = "VERIFICATO"
+        self.assertTrue(any("VERIFICATO richiede un documento esaminato" in e for e in validate(a)))
+
+
+class NotApplicableOption(unittest.TestCase):
+    def test_cost_and_effect_inherit_the_source_of_a_not_applicable_option(self):
+        a = sample(); t = tr(a, "T-06")
+        t.update(status="NON_APPLICABILE", source=copy.deepcopy(MSG))
+        t["cost"].update(status="NON_APPLICABILE", note=None); t["expected_effect"].update(status="NON_APPLICABILE")
+        self.assertEqual(validate(a), [])
+        t["source"] = None
+        self.assertTrue(any("NON_APPLICABILE cita la dichiarazione" in e for e in validate(a)))

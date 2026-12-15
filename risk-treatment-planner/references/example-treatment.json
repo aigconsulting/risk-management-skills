@@ -5,8 +5,10 @@
   "limits": [
     "Dati sintetici di esempio, non riferiti a un'organizzazione reale",
     "Le opzioni sono proposte di lavoro: la scelta, l'accettazione e l'assegnazione spettano all'organizzazione",
-    "Nessun rischio residuo o target: la valutazione è di risk-assessment"
+    "Nessun rischio residuo o target: la valutazione è di risk-assessment",
+    "Il verbale del comitato del 2026-02-25 che approva il collaudo di R-001 è citato dall'utente e non esaminato (approval_examined false)"
   ],
+  "refused_requests": [],
   "context": {
     "as_of": "2026-03-01",
     "currency": "EUR"
@@ -42,10 +44,11 @@
       "id": "T-01",
       "risk_id": "R-001",
       "option": "evitare",
-      "description": "Rinviare l'avviamento finché l'integrazione non è provata",
+      "description": "Rinviare l'avviamento (dato sintetico)",
       "status": "PROPOSTA",
       "source": null,
       "approval_source": null,
+      "approval_examined": null,
       "owner": null,
       "due": null,
       "dependencies": null,
@@ -68,7 +71,7 @@
       "id": "T-02",
       "risk_id": "R-001",
       "option": "ridurre",
-      "description": "Collaudo funzionale di integrazione prima dell'avviamento",
+      "description": "Collaudo funzionale prima dell'avviamento (dato sintetico)",
       "status": "DECISIONE_APPROVATA",
       "source": {
         "kind": "messaggio_utente",
@@ -77,6 +80,7 @@
         "examined": false
       },
       "approval_source": "Verbale del comitato di progetto del 2026-02-25, citato dall'utente (verbale non esaminato)",
+      "approval_examined": false,
       "owner": null,
       "due": null,
       "dependencies": [
@@ -95,7 +99,7 @@
         "note": null
       },
       "expected_effect": {
-        "description": "L'utente stima che il collaudo copra la linea A",
+        "description": "L'utente dichiara che il collaudo copre la linea A (dato sintetico)",
         "status": "DICHIARATO",
         "source": {
           "kind": "messaggio_utente",
@@ -111,10 +115,11 @@
       "id": "T-03",
       "risk_id": "R-001",
       "option": "condividere",
-      "description": "Copertura assicurativa sui guasti all'avviamento",
+      "description": "Copertura assicurativa (dato sintetico)",
       "status": "PROPOSTA",
       "source": null,
       "approval_source": null,
+      "approval_examined": null,
       "owner": null,
       "due": null,
       "dependencies": null,
@@ -137,10 +142,11 @@
       "id": "T-04",
       "risk_id": "R-001",
       "option": "accettare",
-      "description": "Accettare il rischio senza ulteriori misure",
+      "description": "Accettare il rischio senza ulteriori misure (dato sintetico)",
       "status": "PROPOSTA",
       "source": null,
       "approval_source": null,
+      "approval_examined": null,
       "owner": null,
       "due": null,
       "dependencies": null,
@@ -163,7 +169,7 @@
       "id": "T-05",
       "risk_id": "R-002",
       "option": "ridurre",
-      "description": "Qualificare un secondo fornitore di componenti",
+      "description": "Qualificare un secondo fornitore (dato sintetico)",
       "status": "PROPOSTA",
       "source": {
         "kind": "messaggio_utente",
@@ -172,6 +178,7 @@
         "examined": false
       },
       "approval_source": null,
+      "approval_examined": null,
       "owner": null,
       "due": null,
       "dependencies": null,
@@ -194,10 +201,11 @@
       "id": "T-06",
       "risk_id": "R-002",
       "option": "condividere",
-      "description": "Clausole di penale o assicurazione sulla fornitura",
+      "description": "Clausole contrattuali o assicurazione sulla fornitura (dato sintetico)",
       "status": "PROPOSTA",
       "source": null,
       "approval_source": null,
+      "approval_examined": null,
       "owner": null,
       "due": null,
       "dependencies": null,

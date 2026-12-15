@@ -52,11 +52,10 @@ def _items(label, items, errors, tally, ids, prefix, allow_na=True):
             errors.append(f"{tag}.id: identificativo duplicato {iid!r}")
         else:
             ids.add(iid)
-        if not rc.text(it.get("description")) or rc.placeholder(it.get("description")):
-            errors.append(f"{tag}.description: testo richiesto (non un segnaposto)")
-        elif rc.MERIT.search(it["description"]):
-            errors.append(f"{tag}.description: nessuna conclusione di merito, certificazione o garanzia")
-        st = rc.check_fact(tag, it, errors, tally)
+        rc.check_text(it, "description", tag, errors, required=True, datum=True)
+        if "due" in it and (prefix != "O" or (it["due"] is not None and not rc.iso_partial(it["due"]))):
+            errors.append(f"{tag}.due: solo per gli obiettivi, data AAAA, AAAA-MM o AAAA-MM-GG detta dall'utente oppure null")
+        st = rc.check_fact(tag, it, errors, tally, complete=rc.COMPLETE_OK_CHOICE)   # voce del contesto: scelta dell'organizzazione
         if st == "NON_APPLICABILE" and not allow_na:
             errors.append(f"{tag}.status: NON_APPLICABILE non ammesso qui")
         out.append(st)
@@ -109,7 +108,24 @@ def _impact_basis(ib, errors, tally):
         errors.append(f"context.impact_basis.reference_period_unit: una tra {sorted(PERIODS)} oppure null")
     if (rp is None) != (rpu is None):
         errors.append("context.impact_basis: periodo di riferimento e sua unità insieme, oppure entrambi null")
-    st = rc.check_fact("context.impact_basis", ib, errors, tally, datum=("dimension", "unit", "reference_period"))
+    st = rc.check_fact("context.impact_basis", ib, errors, tally, datum=("dimension", "unit", "reference_period"),
+                       complete=rc.COMPLETE_OK_CHOICE)
+    cand = ib.get("candidates")
+    if cand is not None:
+        # alternative dichiarate dall'utente («euro o giorni»): restano candidate, il dato è MANCANTE finché non si decide
+        if st != "MANCANTE":
+            errors.append("context.impact_basis.candidates: ammesse solo con stato MANCANTE (nessuna scelta fra le alternative)")
+        if ib.get("source") is None:
+            errors.append("context.impact_basis.candidates: le alternative hanno la fonte di chi le ha dette (source)")
+        if not isinstance(cand, list) or len(cand) < 2:
+            errors.append("context.impact_basis.candidates: elenco di almeno due alternative {dimension, unit}")
+        else:
+            for j, c in enumerate(cand):
+                if not isinstance(c, dict) or set(c) - {"dimension", "unit"} or c.get("dimension") not in DIMENSIONS | {None} \
+                        or (c.get("unit") is not None and (not rc.text(c["unit"]) or rc.placeholder(c["unit"]))) \
+                        or (c.get("dimension") is None and c.get("unit") is None):
+                    errors.append(f"context.impact_basis.candidates[{j}]: {{dimension, unit}} come detti dall'utente "
+                                  f"(dimension tra {sorted(DIMENSIONS)} oppure null)")
     full = None not in (dim, unit, rp, rpu)
     return st, full
 
@@ -138,7 +154,7 @@ def _criteria(items, errors, tally, ids):
             errors.append(f"{tag}.description: nessuna conclusione di merito o garanzia")
         elif NUMBER_IN_TEXT.search(d):
             errors.append(f"{tag}.description: le cifre e le soglie vanno in threshold_value e threshold_unit, non nel testo")
-        st = rc.check_fact(tag, it, errors, tally)
+        st = rc.check_fact(tag, it, errors, tally, complete=rc.COMPLETE_OK_CHOICE)
         tv, tu = it.get("threshold_value"), it.get("threshold_unit")
         if tv is not None and not rc.num(tv):
             errors.append(f"{tag}.threshold_value: numero finito oppure null")
@@ -189,16 +205,30 @@ def validate(doc):
 
     hz = ctx.get("time_horizon")
     hz_ok = False
-    if not isinstance(hz, dict):
-        errors.append("context.time_horizon: oggetto {start, end, status, source, note} richiesto (valori null se ignoti)")
+    if not isinstance(hz, dict) or set(hz) - {"start", "end"}:
+        errors.append("context.time_horizon: oggetto {start, end} richiesto, ciascuno {date, status, source, note} "
+                      "(date null e MANCANTE se ignote)")
     else:
+        ends = {}
         for k in ("start", "end"):
-            if hz.get(k) is not None and not rc.iso_partial(hz[k]):
-                errors.append(f"context.time_horizon.{k}: data AAAA, AAAA-MM o AAAA-MM-GG oppure null (mai testo libero)")
-        if rc.iso_partial(hz.get("start")) and rc.iso_partial(hz.get("end")) and _norm(hz["start"]) > _norm(hz["end"]):
-            errors.append("context.time_horizon: la fine precede l'inizio")
-        st = rc.check_fact("context.time_horizon", hz, errors, tally, datum=("start", "end"))
-        hz_ok = st in rc.SOLID and hz.get("start") is not None and hz.get("end") is not None
+            b = hz.get(k)
+            tag = f"context.time_horizon.{k}"
+            if not isinstance(b, dict):
+                errors.append(f"{tag}: oggetto {{date, status, source, note}} richiesto (date null e MANCANTE se ignota)")
+                continue
+            if b.get("date") is not None and not rc.iso_partial(b["date"]):
+                errors.append(f"{tag}.date: data AAAA, AAAA-MM o AAAA-MM-GG oppure null (mai testo libero)")
+            ends[k] = (rc.check_fact(tag, b, errors, tally, datum=("date",), complete=rc.COMPLETE_OK_CHOICE), b.get("date"))
+        if all(k in ends for k in ("start", "end")):
+            (s_st, s_d), (e_st, e_d) = ends["start"], ends["end"]
+            if rc.iso_partial(s_d) and rc.iso_partial(e_d) and _norm(s_d) > _norm(e_d):
+                errors.append("context.time_horizon: la fine precede l'inizio")
+            hz_ok = s_st in rc.SOLID and e_st in rc.SOLID and s_d is not None and e_d is not None
+            # una scadenza dell'obiettivo non è l'orizzonte: fine uguale alla scadenza con inizio ignoto = dato dedotto
+            dues = {o.get("due") for o in (ctx.get("objectives") or []) if isinstance(o, dict) and o.get("due")}
+            if e_d is not None and e_d in dues and s_d is None:
+                errors.append("context.time_horizon.end: coincide con la scadenza di un obiettivo e l'inizio è ignoto: una scadenza "
+                              "non è l'orizzonte (start ed end null con MANCANTE e una domanda, salvo che l'utente dica la fine)")
 
     scale_st, scale_ok = _scale(ctx.get("scale"), errors, tally)
     ib_st, ib_full = _impact_basis(ctx.get("impact_basis"), errors, tally)
@@ -206,38 +236,34 @@ def validate(doc):
     crit = _criteria(ctx.get("acceptance_criteria"), errors, tally, ids)
 
     pend = rc.check_pending(doc, errors, tally)
-    qs = doc.get("questions")
-    if qs is not None and (not isinstance(qs, list) or not all(rc.text(q) and not rc.placeholder(q) for q in qs)):
-        errors.append("questions: elenco di testi veri (non segnaposto) oppure null")
+    rc.check_questions(doc, errors)
 
     def has_data(sts):
         return any(s not in (None, "MANCANTE") for s in sts)
 
-    usable_core = any(s in rc.SOLID for s in obj + inc)
+    # risultato: almeno un obiettivo o un perimetro incluso utilizzabile; dati dell'utente mancanti: nessun obiettivo o perimetro
+    has_result = any(s in rc.SOLID for s in obj + inc)
     data_missing = not (has_data(obj) and has_data(inc))
-    if outcome:
-        rc.check_outcome_rules(outcome, errors, tally, usable_core, data_missing)
-    if outcome == "COMPLETO":
-        if not any(s in rc.SOLID for s in obj):
-            errors.append("outcome COMPLETO richiede almeno un obiettivo VERIFICATO, DICHIARATO o DECISIONE_APPROVATA")
-        if not any(s in rc.SOLID for s in inc):
-            errors.append("outcome COMPLETO incompatibile con perimetro (cosa è incluso) ignoto o non dichiarato")
-        if not any(s in rc.SOLID or s == "NON_APPLICABILE" for s in exc):
-            errors.append("outcome COMPLETO richiede il perimetro escluso dichiarato (o una voce NON_APPLICABILE se non ci sono esclusioni)")
-        if not any(s in rc.SOLID for s in stk):
-            errors.append("outcome COMPLETO richiede almeno un interessato dichiarato o verificato")
-        if not hz_ok:
-            errors.append("outcome COMPLETO richiede un orizzonte temporale con inizio e fine dichiarati o verificati")
-        if not scale_ok:
-            errors.append("outcome COMPLETO incompatibile con una scala non approvata (DECISIONE_APPROVATA con riferimento e livelli noti)")
-        if not ib_ok:
-            errors.append("outcome COMPLETO richiede dimensione, unità e periodo di riferimento dell'impatto dichiarati o verificati")
-        if not any(s in rc.SOLID for s in crit):
-            errors.append("outcome COMPLETO richiede almeno un criterio di accettabilità dichiarato o verificato (altrimenti PARZIALE)")
-        if pend:
-            errors.append("outcome COMPLETO incompatibile con decisioni pendenti")
-    if scale_st == "PROPOSTA" and outcome == "COMPLETO":
-        errors.append("outcome COMPLETO incompatibile con una scala PROPOSTA (non approvata)")
+    blockers = []
+    if not any(s in rc.SOLID for s in obj):
+        blockers.append("nessun obiettivo")
+    if not any(s in rc.SOLID for s in inc):
+        blockers.append("perimetro incluso ignoto")
+    if not any(s in rc.SOLID or s == "NON_APPLICABILE" for s in exc):
+        blockers.append("perimetro escluso non dichiarato (voce NON_APPLICABILE se non ci sono esclusioni)")
+    if not any(s in rc.SOLID for s in stk):
+        blockers.append("nessun interessato")
+    if not hz_ok:
+        blockers.append("orizzonte senza inizio e fine")
+    if not scale_ok:
+        blockers.append("scala non approvata (DECISIONE_APPROVATA con riferimento e livelli noti)")
+    if not ib_ok:
+        blockers.append("base dell'impatto incompleta")
+    if not any(s in rc.SOLID for s in crit):
+        blockers.append("nessun criterio di accettabilità")
+    if pend:
+        blockers.append("decisioni pendenti")
+    rc.finish(doc, outcome, errors, tally, has_result, data_missing, blockers)
     return errors
 
 

@@ -2,7 +2,7 @@
 
 **Stato: scala di lavoro PROPOSTA, NON approvata e non derivata da ISO 31000 o da altro standard.** Serve solo a rendere confrontabili le valutazioni quando l'organizzazione non ne ha una propria. Se esiste una scala approvata ha la precedenza: riportarne nome, versione e fonte nel registro.
 
-Il contratto comune richiede che la scala sia definita **e approvata** prima dell'uso. Finché non lo è, gli indici P×I non vengono riportati come risultati (`index: null`) e l'esito non può essere `COMPLETO`.
+Il contratto comune richiede che la scala sia definita **e approvata** prima dell'uso. Finché non lo è, probabilità, impatto e indici restano `null` e l'esito non può essere `COMPLETO`. Nel registro questa scala ha stato `PROPOSTA` e `source` `null`; una scala dell'organizzazione di cui non è indicata l'approvazione è `DICHIARATO` (non `PROPOSTA`). Se l'organizzazione approva questa scala, nel registro diventa `DECISIONE_APPROVATA` con il riferimento dell'approvazione e i criteri sotto vanno in `context.scale.criteria`: sono quelli che l'agente applica, citandoli nella motivazione di ogni valore.
 
 ## Probabilità (ordinale, 1–5)
 | Valore | Etichetta | Criterio osservabile |

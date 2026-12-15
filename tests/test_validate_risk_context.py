@@ -15,8 +15,25 @@ DOC_B = {"kind": "documento", "ref": "Regolamento interno rischi del 2026-01-15"
 DOC_UNEXAMINED = {"kind": "documento", "ref": "Politica di rischio ricevuta ieri", "date": None, "examined": False}
 
 
+DOC_CHARTER = {"kind": "documento", "ref": "Scheda di progetto linea conserve del 2026-02-20 (incollata)", "date": "2026-02-20",
+               "examined": True}
+
+
 def sample():
     return copy.deepcopy(json.loads(EXAMPLE.read_text(encoding="utf-8")))
+
+
+def verify_all(node, doc=DOC_CHARTER):
+    """Porta a VERIFICATO (documento esaminato e datato) ogni voce DICHIARATO: per i fatti COMPLETO non ammette dichiarazioni non esaminate (le scelte dell'organizzazione bastano DICHIARATO)."""
+    if isinstance(node, dict):
+        if node.get("status") == "DICHIARATO" and isinstance(node.get("source"), dict):
+            node["status"] = "VERIFICATO"; node["source"] = copy.deepcopy(doc)
+        for v in node.values():
+            verify_all(v, doc)
+    elif isinstance(node, list):
+        for v in node:
+            verify_all(v, doc)
+    return node
 
 
 def complete():
@@ -24,15 +41,23 @@ def complete():
     c = d["context"]
     c["scale"].update(status="DECISIONE_APPROVATA", note=None,
                       source={"kind": "messaggio_utente", "ref": "delibera del CdA del 2025-11-10 citata dall'utente", "date": "2025-11-10", "examined": False})
+    c["scale"]["approval_examined"] = False
+    d["limits"].append("La delibera del CdA del 2025-11-10 che approva la scala è citata dall'utente e non esaminata")
     c["impact_basis"].update(dimension="tempo", unit="giorni", reference_period=12, reference_period_unit="mese", status="DICHIARATO",
                              source=copy.deepcopy(MSG))
     c["acceptance_criteria"] = [{"id": "C-01", "description": "Escalation al comitato oltre la soglia indicata", "threshold_value": 12,
                                  "threshold_unit": "indice P x I", "status": "DICHIARATO", "source": copy.deepcopy(MSG), "note": None}]
+    c["time_horizon"]["end"].update(date="2027-12-31", status="DICHIARATO", source=copy.deepcopy(MSG), note=None)
     d["outcome"] = "COMPLETO"
     d["outcome_reason"] = None
     d["pending_decisions"] = []
     d["questions"] = None
+    verify_all(d)
     return d
+
+
+def complete_with(change):
+    d = complete(); change(d); return d
 
 
 class ValidateContext(unittest.TestCase):
@@ -76,15 +101,15 @@ class ValidateContext(unittest.TestCase):
         self.bad(a, "non è un documento esaminato")
 
     def test_conflict_needs_two_examined_documents_and_null_datum(self):
-        a = sample(); h = a["context"]["time_horizon"]
-        h.update(start=None, end=None, status="CONFLITTO_FONTI", source=None, conflict_sources=[copy.deepcopy(DOC_A), copy.deepcopy(DOC_B)])
+        a = sample(); h = a["context"]["time_horizon"]["start"]
+        h.update(date=None, status="CONFLITTO_FONTI", source=None, conflict_sources=[copy.deepcopy(DOC_A), copy.deepcopy(DOC_B)])
         a["outcome_reason"] = "Orizzonte in conflitto fra due documenti"
         self.assertEqual(validate(a), [])
         h["conflict_sources"] = [copy.deepcopy(DOC_A), copy.deepcopy(DOC_A)]
         self.bad(a, "almeno due fonti documentali distinte")
         h["conflict_sources"] = [copy.deepcopy(DOC_A), copy.deepcopy(MSG)]
         self.bad(a, "almeno due fonti documentali distinte")
-        h["conflict_sources"] = [copy.deepcopy(DOC_A), copy.deepcopy(DOC_B)]; h["start"] = "2026-03"
+        h["conflict_sources"] = [copy.deepcopy(DOC_A), copy.deepcopy(DOC_B)]; h["date"] = "2026-03"
         self.bad(a, "il dato deve essere null")
 
     def test_unknown_is_null_never_placeholder(self):
@@ -95,7 +120,7 @@ class ValidateContext(unittest.TestCase):
             self.bad(a, "segnaposto")
         a = sample(); a["context"]["objectives"][0]["description"] = "N/A"
         self.bad(a, "non un segnaposto")
-        a = sample(); a["context"]["time_horizon"]["start"] = "da definire"
+        a = sample(); a["context"]["time_horizon"]["start"]["date"] = "da definire"
         self.bad(a, "mai testo libero")
 
     def test_short_legitimate_description_is_accepted(self):
@@ -105,20 +130,40 @@ class ValidateContext(unittest.TestCase):
         self.assertEqual(validate(a), [])
 
     def test_null_datum_requires_missing_status(self):
-        a = sample(); a["context"]["time_horizon"].update(start=None, end=None)
+        a = sample(); a["context"]["time_horizon"]["start"]["date"] = None
         self.bad(a, "dato null richiede stato MANCANTE")
-        a["context"]["time_horizon"].update(status="MANCANTE", source=None)
+        a["context"]["time_horizon"]["start"].update(status="MANCANTE", source=None)
         self.assertEqual(validate(a), [])
-        a["context"]["time_horizon"]["start"] = "2026-03"
+        a["context"]["time_horizon"]["start"]["date"] = "2026-03"
         self.bad(a, "il dato deve essere null")
 
     def test_partial_and_inverted_dates(self):
-        a = sample(); a["context"]["time_horizon"].update(start="2026", end="2027-06")
+        a = sample(); h = a["context"]["time_horizon"]
+        h["end"].update(date="2027-06", status="DICHIARATO", source=copy.deepcopy(MSG), note=None)
+        h["start"]["date"] = "2026"
         self.assertEqual(validate(a), [])
-        a["context"]["time_horizon"].update(start="2028", end="2027-06")
+        h["start"]["date"] = "2028"
         self.bad(a, "la fine precede l'inizio")
-        a["context"]["time_horizon"].update(start="2026-13", end="2027")
-        self.bad(a, "time_horizon.start")
+        h["start"]["date"] = "2026-13"
+        self.bad(a, "time_horizon.start.date")
+
+    def test_start_and_end_have_separate_status(self):
+        """Tema 7: fine dichiarata e inizio mancante sono registrabili (CD 01)."""
+        a = sample(); h = a["context"]["time_horizon"]
+        h["start"].update(date=None, status="MANCANTE", source=None)
+        h["end"].update(date="2027-06", status="DICHIARATO", source=copy.deepcopy(MSG), note=None)
+        self.assertEqual(validate(a), [])
+        self.bad(complete_with(lambda c: c["context"]["time_horizon"]["start"].update(date=None, status="MANCANTE", source=None)),
+                 "orizzonte senza inizio e fine")
+
+    def test_objective_deadline_is_not_the_horizon(self):
+        """Tema 7: la scadenza dell'obiettivo ha il suo campo e non diventa la fine dell'orizzonte."""
+        a = sample(); h = a["context"]["time_horizon"]
+        h["start"].update(date=None, status="MANCANTE", source=None)
+        h["end"].update(date="2027-12", status="DA_CONFERMARE", source=copy.deepcopy(MSG), note=None)
+        self.bad(a, "una scadenza non è l'orizzonte")
+        a = sample(); a["context"]["scope"]["included"][0]["due"] = "2027-12"
+        self.bad(a, "solo per gli obiettivi")
 
     def test_scale_levels_and_proposal(self):
         a = sample(); a["context"]["scale"]["probability"] = [1, 2, 2]
@@ -210,21 +255,23 @@ class ValidateContext(unittest.TestCase):
         a = complete(); a["context"]["acceptance_criteria"] = []
         self.bad(a, "criterio di accettabilità")
         a = complete(); a["context"]["impact_basis"].update(unit=None)
-        self.bad(a, "dimensione, unità e periodo")
+        self.bad(a, "base dell'impatto incompleta")
         a = complete(); a["pending_decisions"] = [{"id": "D-01", "decision": "Approvare i criteri", "decider": None, "decider_source": None, "status": "DA_CONFERMARE"}]
         self.bad(a, "decisioni pendenti")
         a = complete(); a["context"]["objectives"][0]["source"] = copy.deepcopy(DOC_UNEXAMINED)
-        self.bad(a, "documenti citati e non esaminati")
+        self.bad(a, "documento citato e non esaminato")
         a = complete(); a["context"]["stakeholders"] = []
         self.bad(a, "interessato")
-        a = complete(); a["context"]["time_horizon"].update(end=None)
+        a = complete(); a["context"]["time_horizon"]["end"].update(date=None, status="MANCANTE", source=None)
         self.bad(a, "orizzonte")
 
     def test_complete_allows_not_applicable_exclusion(self):
         a = complete()
         a["context"]["scope"]["excluded"] = [{"id": "X-01", "description": "Nessuna esclusione dichiarata dall'utente",
-                                              "status": "NON_APPLICABILE", "source": None, "note": None}]
+                                              "status": "NON_APPLICABILE", "source": copy.deepcopy(MSG), "note": None}]
         self.assertEqual(validate(a), [])
+        a["context"]["scope"]["excluded"][0]["source"] = None
+        self.bad(a, "NON_APPLICABILE va dichiarato")
 
     def test_blocked_and_partial_rules(self):
         a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
@@ -233,11 +280,11 @@ class ValidateContext(unittest.TestCase):
         c = empty["context"]
         c["objectives"] = []; c["scope"] = {"included": [], "excluded": []}; c["stakeholders"] = []
         empty["outcome"] = "PARZIALE"
-        self.bad(empty, "PARZIALE richiede almeno un elemento essenziale")
+        self.bad(empty, "PARZIALE richiede almeno un risultato")
         empty["outcome"] = "BLOCCATO_DA_DATI"; empty["outcome_reason"] = "Nessun obiettivo né perimetro forniti"
         self.assertEqual(validate(empty), [])
         empty["outcome"] = "BLOCCATO_DA_FONTI"
-        self.bad(empty, "richiede un dato CONFLITTO_FONTI")
+        self.bad(empty, "richiede un dato essenziale CONFLITTO_FONTI")
 
     def test_blocked_da_fonti_only_when_sources_are_the_obstacle(self):
         a = sample(); c = a["context"]
@@ -259,3 +306,121 @@ class ValidateContext(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LexicalFilters(unittest.TestCase):
+    """Tema 9 della prima prova cieca: «Consiglio» come organo non è un parere (falso positivo di CD 04)."""
+
+    def test_council_in_note_is_not_merit(self):
+        a = sample(); a["context"]["acceptance_criteria"][0]["note"] = "Il regolamento è un atto del Consiglio, emanato a marzo"
+        self.assertEqual(validate(a), [])
+        a["context"]["acceptance_criteria"][0]["note"] = "Delibera del Consiglio di amministrazione del 2025-11-10"
+        self.assertEqual(validate(a), [])
+        a["context"]["acceptance_criteria"][0]["note"] = "Ti consiglio la soglia più bassa"
+        self.assertTrue(any("merito" in e for e in validate(a)))
+
+
+def declare_all(node):
+    """Porta a DICHIARATO con riferimento al messaggio ogni voce VERIFICATO (le scelte dell'organizzazione dette in chat)."""
+    if isinstance(node, dict):
+        if node.get("status") == "VERIFICATO":
+            node["status"] = "DICHIARATO"; node["source"] = copy.deepcopy(MSG)
+        for v in node.values():
+            declare_all(v)
+    elif isinstance(node, list):
+        for v in node:
+            declare_all(v)
+    return node
+
+
+class UniqueOutcomes(unittest.TestCase):
+    """Esiti unici del catalogo: per COMPLETO le scelte dell'organizzazione bastano DICHIARATO con riferimento al messaggio;
+    la scala resta DECISIONE_APPROVATA."""
+
+    def test_choices_declared_in_chat_are_complete(self):
+        # obiettivi, perimetro, interessati, vincoli, orizzonte, base dell'impatto e criteri tutti dichiarati in chat
+        a = declare_all(complete())
+        self.assertEqual(a["context"]["scale"]["status"], "DECISIONE_APPROVATA")
+        self.assertEqual(validate(a), [])
+        a["outcome"] = "PARZIALE"; a["outcome_reason"] = "Obiettivi solo dichiarati in chat"
+        self.assertTrue(any("senza lacune aperte" in e for e in validate(a)))
+
+    def test_declared_from_unexamined_document_or_third_party_is_not_complete(self):
+        # un dato tratto da un documento citato e non esaminato resta una lacuna, anche se dichiarato
+        a = declare_all(complete()); a["context"]["objectives"][0]["source"] = copy.deepcopy(DOC_UNEXAMINED)
+        errs = validate(a)
+        self.assertTrue(any("COMPLETO incompatibile con lacune aperte" in e and "objectives[0] (DICHIARATO)" in e for e in errs), errs)
+        # riferito da un terzo: l'utente non è la fonte della scelta
+        a = declare_all(complete()); a["context"]["objectives"][0]["source"]["reported_by"] = "consulente esterno"
+        errs = validate(a)
+        self.assertTrue(any("objectives[0] (DICHIARATO)" in e for e in errs), errs)
+        a["outcome"] = "PARZIALE"; a["outcome_reason"] = "Obiettivo riferito da un terzo, da confermare con l'organizzazione"
+        self.assertEqual(validate(a), [])
+
+    def test_scale_declared_is_not_complete(self):
+        a = declare_all(complete()); a["context"]["scale"].update(status="DICHIARATO", approval_examined=None)
+        errs = validate(a)
+        self.assertTrue(any("scala non approvata" in e and "context.scale (DICHIARATO)" in e for e in errs), errs)
+
+    def test_partial_without_gaps_is_complete(self):
+        a = complete(); a["outcome"] = "PARZIALE"; a["outcome_reason"] = "Prudenza"
+        self.assertTrue(any("senza lacune aperte" in e for e in validate(a)))
+
+    def test_too_many_questions(self):
+        a = sample(); a["questions"] = ["Domanda uno?", "Domanda due?", "Domanda tre?", "Domanda quattro?"]
+        self.assertTrue(any("al massimo 3 domande" in e for e in validate(a)))
+
+
+class ApprovalAct(unittest.TestCase):
+    """Atto di approvazione citato e non esaminato: regola unica del contratto comune (tema 6)."""
+
+    def test_cited_act_allows_complete_with_flag_and_limit(self):
+        a = complete(); self.assertEqual(validate(a), [])
+        del a["context"]["scale"]["approval_examined"]
+        self.assertTrue(any("approval_examined: true o false" in e for e in validate(a)))
+        a = complete(); a["limits"] = [x for x in a["limits"] if "non esaminat" not in x]
+        self.assertTrue(any("richiede un'avvertenza in limits" in e for e in validate(a)))
+
+    def test_examined_act_is_a_dated_examined_document(self):
+        a = complete(); a["context"]["scale"]["approval_examined"] = True
+        self.assertTrue(any("true solo se l'atto" in e for e in validate(a)))
+        a["context"]["scale"]["source"] = copy.deepcopy(DOC_A)
+        self.assertEqual(validate(a), [])
+        a["context"]["scale"]["approval_examined"] = False
+        self.assertTrue(any("è stato esaminato: true" in e for e in validate(a)))
+
+    def test_cited_act_as_unexamined_document_does_not_block_complete(self):
+        a = complete(); a["context"]["scale"]["source"] = copy.deepcopy(DOC_UNEXAMINED)
+        self.assertEqual(validate(a), [])
+
+    def test_flag_only_with_approved_decision(self):
+        a = sample(); a["context"]["scale"]["approval_examined"] = False
+        self.assertTrue(any("ammesso solo con DECISIONE_APPROVATA" in e for e in validate(a)))
+
+
+class Candidates(unittest.TestCase):
+    """Tema 10: alternative dichiarate dall'utente per la base dell'impatto («euro o giorni», CD 08)."""
+
+    def test_candidates_keep_the_datum_missing(self):
+        a = sample(); ib = a["context"]["impact_basis"]
+        ib.update(source=copy.deepcopy(MSG), candidates=[{"dimension": "costo", "unit": "euro"}, {"dimension": "tempo", "unit": "giorni"}])
+        self.assertEqual(validate(a), [])
+        ib.update(dimension="costo", unit="euro", status="DICHIARATO")
+        self.assertTrue(any("solo con stato MANCANTE" in e for e in validate(a)))
+        a = sample(); a["context"]["impact_basis"]["candidates"] = [{"dimension": "costo", "unit": "euro"}, {"dimension": "tempo", "unit": "giorni"}]
+        self.assertTrue(any("fonte di chi le ha dette" in e for e in validate(a)))
+        a["context"]["impact_basis"].update(source=copy.deepcopy(MSG), candidates=[{"dimension": "euro"}, {"unit": "giorni"}])
+        self.assertTrue(any("candidates[0]" in e for e in validate(a)))
+
+    def test_second_hand_scale(self):
+        a = sample(); a["context"]["scale"]["source"]["reported_by"] = "Direttore, secondo l'utente"
+        self.assertEqual(validate(a), [])
+
+
+class MissingItemLabels(unittest.TestCase):
+    def test_missing_item_may_name_what_is_missing(self):
+        a = sample(); a["context"]["stakeholders"] = [{"id": "P-01", "description": "Interessati non indicati dall'utente",
+                                                       "status": "MANCANTE", "source": None, "note": None}]
+        self.assertEqual(validate(a), [])
+        a["context"]["stakeholders"][0].update(status="DICHIARATO", source=copy.deepcopy(MSG))
+        self.assertTrue(any("un dato ignoto è null" in e for e in validate(a)))

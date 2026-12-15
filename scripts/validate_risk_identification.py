@@ -23,6 +23,7 @@ except ImportError:  # esecuzione diretta: python3 scripts/validate_risk_identif
 
 AREAS = ("operativa", "finanziaria", "tecnologica", "commerciale", "normativa")
 RISK_STATUSES = {"VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI", "PROPOSTA"}
+CONTEXT_STATUSES = {"VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "MANCANTE"}
 AREA_STATUSES = {"VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "MANCANTE", "NON_APPLICABILE"}
 FORBIDDEN = rc.FORBIDDEN_COMMON | {"probability", "impact", "index", "inherent", "residual", "target", "treatments", "reviews",
                                    "controls", "owner", "owner_source", "due", "severity", "gravita"}
@@ -39,7 +40,7 @@ def validate(doc):
     if doc.get("analysis_type") != "elenco_rischi_identificati":
         errors.append("analysis_type: deve essere 'elenco_rischi_identificati'")
     outcome = rc.check_outcome_basics(doc, errors)
-    limits_ok = rc.check_limits(doc, errors)
+    rc.check_limits(doc, errors)
 
     ctx = doc.get("context")
     if not isinstance(ctx, dict):
@@ -48,7 +49,7 @@ def validate(doc):
     if not rc.iso_full(ctx.get("as_of")):
         errors.append("context.as_of: data ISO richiesta")
     for k in ("perimeter", "objective"):
-        rc.check_text(ctx, k, "context", errors)
+        rc.check_labeled_text(ctx, k, "context", errors, tally, CONTEXT_STATUSES, complete=rc.COMPLETE_OK_CHOICE)
 
     # aree
     areas = doc.get("areas")
@@ -66,7 +67,7 @@ def validate(doc):
             errors.append(f"{tag}.area: una tra {list(AREAS)}")
         elif name in area_status:
             errors.append(f"{tag}.area: area duplicata {name!r}")
-        st = rc.check_fact(tag, a, errors, tally, allowed=AREA_STATUSES)
+        st = rc.check_fact(tag, a, errors, tally, allowed=AREA_STATUSES, complete=rc.COMPLETE_OK_CHOICE)
         if st in ("DICHIARATO", "VERIFICATO", "DA_CONFERMARE", "NON_VERIFICABILE") and a.get("source") is None:
             errors.append(f"{tag}: un'area esaminata cita la fonte consultata (source); senza evidenze è MANCANTE, non «senza rischi»")
         if name in AREAS:
@@ -89,11 +90,9 @@ def validate(doc):
         if not isinstance(p.get("id"), str) or not PROBLEM_ID.match(p["id"]) or p["id"] in pids:
             errors.append(f"{tag}.id: formato PR-nn univoco")
         pids.add(p.get("id"))
-        if not rc.text(p.get("description")) or rc.placeholder(p.get("description")):
-            errors.append(f"{tag}.description: testo richiesto (non un segnaposto)")
-        elif rc.MERIT.search(p["description"]):
-            errors.append(f"{tag}.description: nessuna conclusione di merito o giudizio sul livello di rischio")
-        st = rc.check_fact(tag, p, errors, tally, allowed={"VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE"})
+        rc.check_text(p, "description", tag, errors, required=True, datum=True)
+        st = rc.check_fact(tag, p, errors, tally, allowed={"VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE"},
+                           essential=False)   # i problemi già manifestati non sono il risultato di questa skill
         if st and p.get("source") is None:
             errors.append(f"{tag}.source: un problema già manifestato ha una fonte")
 
@@ -133,7 +132,7 @@ def validate(doc):
             continue
         sts.append(st)
         for k in ("event", "consequence"):
-            rc.check_text(r, k, tag, errors)
+            rc.check_text(r, k, tag, errors, datum=True)
         causes = r.get("causes")
         if causes is not None:
             if not isinstance(causes, list) or not causes or not all(rc.text(c) and not rc.placeholder(c) for c in causes):
@@ -155,10 +154,18 @@ def validate(doc):
             continue
         if r.get("related_problem_id") is not None:
             errors.append(f"{tag}.related_problem_id: ammesso solo per una voce PROPOSTA")
-        rc.check_fact(tag, r, errors, tally, datum=("event",))
-        if st != "CONFLITTO_FONTI":
+        src = r.get("source")
+        # documento citato e non esaminato: l'evento si scrive solo se l'utente lo dice; altrimenti null con
+        # NON_VERIFICABILE o DA_CONFERMARE (non si inventa, non è una PROPOSTA: l'origine è dichiarata)
+        unexamined = isinstance(src, dict) and src.get("kind") == "documento" and src.get("examined") is False
+        event_unknown_ok = ev is None and st in ("NON_VERIFICABILE", "DA_CONFERMARE") and unexamined
+        rc.check_fact(tag, r, errors, tally, datum=() if event_unknown_ok else ("event",), complete=rc.COMPLETE_OK_CHOICE)
+        if event_unknown_ok:
+            pass
+        elif st != "CONFLITTO_FONTI":
             if not rc.text(ev):
-                errors.append(f"{tag}.event: richiesto")
+                errors.append(f"{tag}.event: richiesto (null solo con CONFLITTO_FONTI, oppure con NON_VERIFICABILE o DA_CONFERMARE "
+                              "se la fonte è un documento citato e non esaminato)")
             if r.get("source") is None:
                 errors.append(f"{tag}.source: ogni rischio ha origine dichiarata o documentale (source); altrimenti PROPOSTA")
             ne = (ev or "").strip().lower()
@@ -168,23 +175,30 @@ def validate(doc):
         if r.get("area") in AREAS and area_status.get(r["area"]) in ("MANCANTE", "NON_APPLICABILE"):
             errors.append(f"{tag}.area: rischio in un'area {area_status[r['area']]}: l'area va registrata con la fonte consultata")
 
+    rc.check_questions(doc, errors)
+
     def solid(r):
         return isinstance(r, dict) and r.get("status") in rc.SOLID and rc.text(r.get("event"))
 
-    usable_core = any(solid(r) for r in risks)
+    # risultato: almeno un rischio con evento VERIFICATO o DICHIARATO; dati dell'utente mancanti: nessuna voce oltre le PROPOSTA
+    has_result = any(solid(r) for r in risks)
     data_missing = not any(s not in ("PROPOSTA",) for s in sts)
-    if outcome:
-        rc.check_outcome_rules(outcome, errors, tally, usable_core, data_missing)
-    if outcome == "COMPLETO":
-        if ctx.get("perimeter") is None or ctx.get("objective") is None:
-            errors.append("outcome COMPLETO incompatibile con perimetro o obiettivo ignoti (context.perimeter, context.objective null)")
-        for name in AREAS:
-            if area_status.get(name) not in ("VERIFICATO", "DICHIARATO", "NON_APPLICABILE"):
-                errors.append(f"outcome COMPLETO incompatibile con l'area {name!r} senza evidenze o da confermare")
-        if has_proposal:
-            errors.append("outcome COMPLETO incompatibile con voci PROPOSTA ancora da chiedere all'utente")
-        if not limits_ok:
-            errors.append("outcome COMPLETO richiede limits non vuoto")
+    # un'area dichiarata esaminata senza rischi né problemi porta una nota: nessun evento dichiarato non è assenza di rischio
+    used = {r.get("area") for r in risks if isinstance(r, dict) and r.get("status") != "PROPOSTA"}
+    for i, a in enumerate(areas):
+        if isinstance(a, dict) and a.get("status") in ("DICHIARATO", "VERIFICATO") and a.get("area") not in used \
+                and not rc.text(a.get("note")):
+            errors.append(f"areas[{i}]: area esaminata senza rischi: nota richiesta («nessun evento dichiarato: non significa "
+                          "assenza di rischio»)")
+    blockers = []
+    if ctx.get("perimeter") is None or ctx.get("objective") is None:
+        blockers.append("perimetro o obiettivo ignoti")
+    for name in AREAS:
+        if area_status.get(name) not in ("VERIFICATO", "DICHIARATO", "NON_APPLICABILE", "DECISIONE_APPROVATA"):
+            blockers.append(f"area {name!r} senza evidenze o da confermare")
+    if has_proposal:
+        blockers.append("voci PROPOSTA ancora da chiedere all'utente")
+    rc.finish(doc, outcome, errors, tally, has_result, data_missing, blockers)
     return errors
 
 

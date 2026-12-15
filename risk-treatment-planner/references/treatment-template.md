@@ -7,5 +7,6 @@
 5. **Costo** e **effetto atteso** di ogni opzione: valore (`null` se ignoto), unità o descrizione, stato e fonte (tipo `documento` o `messaggio_utente`, riferimento, data, esaminata sì/no). Mai stime della skill, mai residuo o target.
 6. **Proprietario e scadenza**: solo con il riferimento della decisione; altrimenti `null`. Dipendenze come elenco di testi o `null`.
 7. **Decisioni pendenti e domande**: chi decide solo se una fonte lo indica.
+- **Richieste rifiutate** (`refused_requests`): parole dell'utente, categoria, motivo e a chi rivolgersi; escluse dalla scansione dei divieti. Domande al massimo 3.
 
 Regole di forma: dati ignoti `null` (mai segnaposto né zero); costi ed effetti mai inventati; `VERIFICATO` solo con documento esaminato e datato; `DICHIARATO` con riferimento; conflitti con due fonti documentali esaminate e dato `null`; stati dal vocabolario skills-core 0.4.0; nessun residuo, target, scelta, parere, garanzia o conformità; piano controllabile con `scripts/validate_risk_treatment.py`.

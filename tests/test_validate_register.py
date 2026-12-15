@@ -152,6 +152,12 @@ class Outcomes(Base):
         # il rischio da valutare fornito dall'utente in chat: DICHIARATO con riferimento basta per COMPLETO
         b = copy.deepcopy(a); b["risks"][0].update(status="DICHIARATO", source=copy.deepcopy(MSG))
         self.assertEqual(validate(b), [])
+        # obiettivo e perimetro del registro dichiarati in chat sono scelte dell'organizzazione: bastano per COMPLETO
+        b = copy.deepcopy(a)
+        for k in ("objective", "perimeter"):
+            b["context"][k] = b["context"][k] or "Avviamento linea (dato sintetico)"
+            b["context"][f"{k}_status"] = "DICHIARATO"; b["context"][f"{k}_source"] = copy.deepcopy(MSG)
+        self.assertEqual(validate(b), [])
         # l'evidenza di efficacia di un controllo è un fatto: un controllo DICHIARATO resta una lacuna
         b = copy.deepcopy(a); b["risks"][0]["controls"][0].update(status="DICHIARATO", source=copy.deepcopy(MSG),
                                                                     effectiveness_evidence=None)

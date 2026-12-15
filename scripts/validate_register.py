@@ -344,7 +344,7 @@ def validate(reg):
         if not rc.iso_full(ctx.get("as_of")):
             errors.append("context.as_of: data ISO richiesta")
         for k in ("objective", "perimeter"):
-            rc.check_labeled_text(ctx, k, "context", errors, tally, CONTEXT_STATUSES)
+            rc.check_labeled_text(ctx, k, "context", errors, tally, CONTEXT_STATUSES, complete=rc.COMPLETE_OK_CHOICE)
         scale_st, pscale, iscale, crit, approved = _scale(ctx.get("scale"), errors, tally)
         scale = (pscale, iscale, crit, approved)
         dls = _items("context.declared_deadlines", ctx.get("declared_deadlines"), "S", KEYS_DEADLINE, errors, tally,

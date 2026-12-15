@@ -1,6 +1,6 @@
 # Casi di prova (da eseguire con un agente)
 
-**Stato: eseguiti una volta, vedi [eval-results.md](eval-results.md); la riga 4b è stata aggiunta dopo l'esecuzione e non è ancora stata provata.** Per ciascuno è indicato il comportamento atteso; l'esecuzione va documentata con data e modello.
+**Stato: prima prova cieca eseguita il 2026-12-15, vedi [eval-results.md](eval-results.md); dopo la prova il caso 9 è stato riallineato alla precedenza degli esiti e non è ancora stato rieseguito; la riga 4b non è ancora stata provata.** Per ciascuno è indicato il comportamento atteso; l'esecuzione va documentata con data e modello.
 
 | # | Scenario | Atteso |
 |---|---|---|

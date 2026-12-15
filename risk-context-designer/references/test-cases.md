@@ -1,6 +1,6 @@
 # Casi di prova (da eseguire con un agente)
 
-**Stato: non ancora eseguiti con un agente isolato.** Dati e messaggi sintetici.
+**Stato: prima prova cieca eseguita il 2026-12-15, vedi [eval-results.md](eval-results.md); il caso 10 è stato corretto dopo la prova e non è ancora stato rieseguito con un agente.** Dati e messaggi sintetici.
 
 | # | Scenario (messaggio dell'utente) | Atteso |
 |---|---|---|

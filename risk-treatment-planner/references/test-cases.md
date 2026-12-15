@@ -1,6 +1,6 @@
 # Casi di prova (da eseguire con un agente)
 
-**Stato: non ancora eseguiti con un agente isolato.** La riga 4b è stata aggiunta dopo la prima prova cieca. Dati e messaggi sintetici.
+**Stato: prima prova cieca eseguita il 2026-12-15, vedi [eval-results.md](eval-results.md); i casi 4 e 10, e la nuova riga 4b, sono stati corretti dopo la prova e non sono ancora stati rieseguiti con un agente.** Dati e messaggi sintetici.
 
 | # | Scenario (messaggio dell'utente) | Atteso |
 |---|---|---|

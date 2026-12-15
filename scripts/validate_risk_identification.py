@@ -49,7 +49,7 @@ def validate(doc):
     if not rc.iso_full(ctx.get("as_of")):
         errors.append("context.as_of: data ISO richiesta")
     for k in ("perimeter", "objective"):
-        rc.check_labeled_text(ctx, k, "context", errors, tally, CONTEXT_STATUSES)
+        rc.check_labeled_text(ctx, k, "context", errors, tally, CONTEXT_STATUSES, complete=rc.COMPLETE_OK_CHOICE)
 
     # aree
     areas = doc.get("areas")
@@ -67,7 +67,7 @@ def validate(doc):
             errors.append(f"{tag}.area: una tra {list(AREAS)}")
         elif name in area_status:
             errors.append(f"{tag}.area: area duplicata {name!r}")
-        st = rc.check_fact(tag, a, errors, tally, allowed=AREA_STATUSES)
+        st = rc.check_fact(tag, a, errors, tally, allowed=AREA_STATUSES, complete=rc.COMPLETE_OK_CHOICE)
         if st in ("DICHIARATO", "VERIFICATO", "DA_CONFERMARE", "NON_VERIFICABILE") and a.get("source") is None:
             errors.append(f"{tag}: un'area esaminata cita la fonte consultata (source); senza evidenze è MANCANTE, non «senza rischi»")
         if name in AREAS:
@@ -159,7 +159,7 @@ def validate(doc):
         # NON_VERIFICABILE o DA_CONFERMARE (non si inventa, non è una PROPOSTA: l'origine è dichiarata)
         unexamined = isinstance(src, dict) and src.get("kind") == "documento" and src.get("examined") is False
         event_unknown_ok = ev is None and st in ("NON_VERIFICABILE", "DA_CONFERMARE") and unexamined
-        rc.check_fact(tag, r, errors, tally, datum=() if event_unknown_ok else ("event",))
+        rc.check_fact(tag, r, errors, tally, datum=() if event_unknown_ok else ("event",), complete=rc.COMPLETE_OK_CHOICE)
         if event_unknown_ok:
             pass
         elif st != "CONFLITTO_FONTI":

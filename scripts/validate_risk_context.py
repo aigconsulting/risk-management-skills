@@ -55,7 +55,7 @@ def _items(label, items, errors, tally, ids, prefix, allow_na=True):
         rc.check_text(it, "description", tag, errors, required=True, datum=True)
         if "due" in it and (prefix != "O" or (it["due"] is not None and not rc.iso_partial(it["due"]))):
             errors.append(f"{tag}.due: solo per gli obiettivi, data AAAA, AAAA-MM o AAAA-MM-GG detta dall'utente oppure null")
-        st = rc.check_fact(tag, it, errors, tally)
+        st = rc.check_fact(tag, it, errors, tally, complete=rc.COMPLETE_OK_CHOICE)   # voce del contesto: scelta dell'organizzazione
         if st == "NON_APPLICABILE" and not allow_na:
             errors.append(f"{tag}.status: NON_APPLICABILE non ammesso qui")
         out.append(st)
@@ -108,7 +108,8 @@ def _impact_basis(ib, errors, tally):
         errors.append(f"context.impact_basis.reference_period_unit: una tra {sorted(PERIODS)} oppure null")
     if (rp is None) != (rpu is None):
         errors.append("context.impact_basis: periodo di riferimento e sua unità insieme, oppure entrambi null")
-    st = rc.check_fact("context.impact_basis", ib, errors, tally, datum=("dimension", "unit", "reference_period"))
+    st = rc.check_fact("context.impact_basis", ib, errors, tally, datum=("dimension", "unit", "reference_period"),
+                       complete=rc.COMPLETE_OK_CHOICE)
     cand = ib.get("candidates")
     if cand is not None:
         # alternative dichiarate dall'utente («euro o giorni»): restano candidate, il dato è MANCANTE finché non si decide
@@ -153,7 +154,7 @@ def _criteria(items, errors, tally, ids):
             errors.append(f"{tag}.description: nessuna conclusione di merito o garanzia")
         elif NUMBER_IN_TEXT.search(d):
             errors.append(f"{tag}.description: le cifre e le soglie vanno in threshold_value e threshold_unit, non nel testo")
-        st = rc.check_fact(tag, it, errors, tally)
+        st = rc.check_fact(tag, it, errors, tally, complete=rc.COMPLETE_OK_CHOICE)
         tv, tu = it.get("threshold_value"), it.get("threshold_unit")
         if tv is not None and not rc.num(tv):
             errors.append(f"{tag}.threshold_value: numero finito oppure null")
@@ -217,7 +218,7 @@ def validate(doc):
                 continue
             if b.get("date") is not None and not rc.iso_partial(b["date"]):
                 errors.append(f"{tag}.date: data AAAA, AAAA-MM o AAAA-MM-GG oppure null (mai testo libero)")
-            ends[k] = (rc.check_fact(tag, b, errors, tally, datum=("date",)), b.get("date"))
+            ends[k] = (rc.check_fact(tag, b, errors, tally, datum=("date",), complete=rc.COMPLETE_OK_CHOICE), b.get("date"))
         if all(k in ends for k in ("start", "end")):
             (s_st, s_d), (e_st, e_d) = ends["start"], ends["end"]
             if rc.iso_partial(s_d) and rc.iso_partial(e_d) and _norm(s_d) > _norm(e_d):

@@ -26,5 +26,6 @@ Legenda della ri-validazione: *forma nuova* = l'output usa il modello precedente
 - Tema 5 (b918a6b): `event` null con nota, `reviews[].date` null con `date_status: MANCANTE`, `change` null con nota; frasi-segnaposto riconosciute; tutte bloccano `COMPLETO`. `measured_on` resta con `CONFLITTO_FONTI`.
 - Tema 10 (086cfaf): `risk_ids` per indicatori e scadenze comuni; caso 2 riscritto con il registro incollato che contiene l'errore (residuo senza evidenza), verificato da un test.
 - Tema 6 (a7712f8), esiti unici (7ea474a), richieste rifiutate (2d2e97b), criterio fra `DICHIARATO` e `NON_VERIFICABILE` (4ea6a23).
+- Esiti, scelte e segnalazioni dell'organizzazione: i rischi da monitorare forniti dall'utente bastano `DICHIARATO` con riferimento al messaggio per `COMPLETO`; misure, esiti dei riesami e gli altri dati restano fatti (`VERIFICATO`). Ri-validazione invariata (2/10): nei casi con `COMPLETO` le lacune sono ora solo riesami, misure, indicatori e scadenze dichiarati in chat.
 
 Limite: una sola prova cieca, un solo modello; gli output non sono stati rigenerati dopo le correzioni, quindi la ri-validazione misura i validatori, non il nuovo comportamento dell'agente.

@@ -27,5 +27,6 @@ Legenda della ri-validazione: *forma nuova* = l'output usa il modello precedente
 - Tema 7 (4ea6a23): `time_horizon` con `start` ed `end` separati, ciascuno con stato; una scadenza dell'obiettivo non è l'orizzonte (`objectives[].due`); fonte di seconda mano con `reported_by`.
 - Tema 10 (086cfaf): `impact_basis.candidates` per le alternative dichiarate («euro o giorni»), solo con `MANCANTE`.
 - Tema 6 (a7712f8), esiti unici (7ea474a), richieste rifiutate (2d2e97b), segnaposto (b918a6b); caso 10 riscritto con dati verificati, altrimenti `PARZIALE`.
+- Esiti, scelte e segnalazioni dell'organizzazione: voci del contesto, orizzonte, base dell'impatto e criteri dichiarati in chat con riferimento al messaggio bastano per `COMPLETO`; la scala resta `DECISIONE_APPROVATA`. Ri-validazione invariata (0/10): nel caso 10 l'unica lacuna rimasta è l'orizzonte nella forma precedente; caso 10 dei casi di prova riallineato.
 
 Limite: una sola prova cieca, un solo modello; gli output non sono stati rigenerati dopo le correzioni, quindi la ri-validazione misura i validatori, non il nuovo comportamento dell'agente.

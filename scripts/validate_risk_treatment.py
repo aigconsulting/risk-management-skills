@@ -102,7 +102,7 @@ def validate(doc):
             errors.append(f"{tag}.id: identificativo duplicato {rid!r}")
         rids.add(rid)
         rc.check_text(r, "event", tag, errors, required=True, datum=True)
-        st = rc.check_fact(tag, r, errors, tally, allowed=RISK_STATUSES)
+        st = rc.check_fact(tag, r, errors, tally, allowed=RISK_STATUSES, complete=rc.COMPLETE_OK_CHOICE)   # rischio fornito dall'utente
         if st and r.get("source") is None:
             errors.append(f"{tag}.source: il rischio da trattare cita la sua fonte (registro o dichiarazione)")
         if st in rc.SOLID:

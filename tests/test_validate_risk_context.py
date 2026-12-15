@@ -24,7 +24,7 @@ def sample():
 
 
 def verify_all(node, doc=DOC_CHARTER):
-    """Porta a VERIFICATO (documento esaminato e datato) ogni voce DICHIARATO: COMPLETO non ammette dichiarazioni non esaminate."""
+    """Porta a VERIFICATO (documento esaminato e datato) ogni voce DICHIARATO: per i fatti COMPLETO non ammette dichiarazioni non esaminate (le scelte dell'organizzazione bastano DICHIARATO)."""
     if isinstance(node, dict):
         if node.get("status") == "DICHIARATO" and isinstance(node.get("source"), dict):
             node["status"] = "VERIFICATO"; node["source"] = copy.deepcopy(doc)
@@ -320,15 +320,47 @@ class LexicalFilters(unittest.TestCase):
         self.assertTrue(any("merito" in e for e in validate(a)))
 
 
-class UniqueOutcomes(unittest.TestCase):
-    """Esiti unici del catalogo: COMPLETO solo con dati essenziali VERIFICATO, DECISIONE_APPROVATA o NON_APPLICABILE."""
+def declare_all(node):
+    """Porta a DICHIARATO con riferimento al messaggio ogni voce VERIFICATO (le scelte dell'organizzazione dette in chat)."""
+    if isinstance(node, dict):
+        if node.get("status") == "VERIFICATO":
+            node["status"] = "DICHIARATO"; node["source"] = copy.deepcopy(MSG)
+        for v in node.values():
+            declare_all(v)
+    elif isinstance(node, list):
+        for v in node:
+            declare_all(v)
+    return node
 
-    def test_declared_only_is_partial_not_complete(self):
-        a = complete(); a["context"]["objectives"][0].update(status="DICHIARATO", source=copy.deepcopy(MSG))
-        errs = validate(a)
-        self.assertTrue(any("COMPLETO incompatibile con lacune aperte" in e and "DICHIARATO" in e for e in errs), errs)
-        a["outcome"] = "PARZIALE"; a["outcome_reason"] = "Obiettivo solo dichiarato in chat, non esaminato"
+
+class UniqueOutcomes(unittest.TestCase):
+    """Esiti unici del catalogo: per COMPLETO le scelte dell'organizzazione bastano DICHIARATO con riferimento al messaggio;
+    la scala resta DECISIONE_APPROVATA."""
+
+    def test_choices_declared_in_chat_are_complete(self):
+        # obiettivi, perimetro, interessati, vincoli, orizzonte, base dell'impatto e criteri tutti dichiarati in chat
+        a = declare_all(complete())
+        self.assertEqual(a["context"]["scale"]["status"], "DECISIONE_APPROVATA")
         self.assertEqual(validate(a), [])
+        a["outcome"] = "PARZIALE"; a["outcome_reason"] = "Obiettivi solo dichiarati in chat"
+        self.assertTrue(any("senza lacune aperte" in e for e in validate(a)))
+
+    def test_declared_from_unexamined_document_or_third_party_is_not_complete(self):
+        # un dato tratto da un documento citato e non esaminato resta una lacuna, anche se dichiarato
+        a = declare_all(complete()); a["context"]["objectives"][0]["source"] = copy.deepcopy(DOC_UNEXAMINED)
+        errs = validate(a)
+        self.assertTrue(any("COMPLETO incompatibile con lacune aperte" in e and "objectives[0] (DICHIARATO)" in e for e in errs), errs)
+        # riferito da un terzo: l'utente non è la fonte della scelta
+        a = declare_all(complete()); a["context"]["objectives"][0]["source"]["reported_by"] = "consulente esterno"
+        errs = validate(a)
+        self.assertTrue(any("objectives[0] (DICHIARATO)" in e for e in errs), errs)
+        a["outcome"] = "PARZIALE"; a["outcome_reason"] = "Obiettivo riferito da un terzo, da confermare con l'organizzazione"
+        self.assertEqual(validate(a), [])
+
+    def test_scale_declared_is_not_complete(self):
+        a = declare_all(complete()); a["context"]["scale"].update(status="DICHIARATO", approval_examined=None)
+        errs = validate(a)
+        self.assertTrue(any("scala non approvata" in e and "context.scale (DICHIARATO)" in e for e in errs), errs)
 
     def test_partial_without_gaps_is_complete(self):
         a = complete(); a["outcome"] = "PARZIALE"; a["outcome_reason"] = "Prudenza"

@@ -383,7 +383,7 @@ def validate(reg):
         if ev and ev in seen_events:
             errors.append(f"{label}.event: duplicato di un altro rischio")
         seen_events.add(ev)
-        st = rc.check_fact(label, r, errors, tally, allowed=RISK_STATUSES)
+        st = rc.check_fact(label, r, errors, tally, allowed=RISK_STATUSES, complete=rc.COMPLETE_OK_CHOICE)   # rischio fornito dall'utente
         if st and r.get("source") is None:
             errors.append(f"{label}.source: richiesta (registro, documento o messaggio dell'utente)")
         if st in ("VERIFICATO", "DICHIARATO") and ev:

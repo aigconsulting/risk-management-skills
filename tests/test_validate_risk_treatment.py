@@ -20,7 +20,7 @@ def sample():
 
 
 def verify_all(node, doc=None):
-    """Porta a VERIFICATO (documento esaminato e datato) ogni voce DICHIARATO: COMPLETO non ammette dichiarazioni non esaminate."""
+    """Porta a VERIFICATO (documento esaminato e datato) ogni voce DICHIARATO: per i fatti COMPLETO non ammette dichiarazioni non esaminate (le scelte dell'organizzazione bastano DICHIARATO)."""
     doc = doc or DOC_B
     if isinstance(node, dict):
         if node.get("status") == "DICHIARATO" and isinstance(node.get("source"), dict):
@@ -240,7 +240,18 @@ class ValidateTreatment(unittest.TestCase):
         a = complete(); tr(a, "T-05")["cost"]["source"] = copy.deepcopy(DOC_UNEXAMINED)
         self.bad(a, "documento citato e non esaminato")
         a = complete(); tr(a, "T-05")["cost"].update(status="DICHIARATO", source=copy.deepcopy(MSG))
-        self.bad(a, "cost (DICHIARATO)")
+        self.bad(a, "cost (DICHIARATO)")   # un costo è un fatto: DICHIARATO non basta
+        a = complete(); tr(a, "T-05")["expected_effect"].update(status="DICHIARATO", source=copy.deepcopy(MSG))
+        self.bad(a, "expected_effect (DICHIARATO)")
+
+    def test_risks_declared_in_chat_are_complete(self):
+        # i rischi da trattare forniti dall'utente sono una segnalazione dell'organizzazione: DICHIARATO con riferimento basta
+        a = complete()
+        for r in a["risks"]:
+            r.update(status="DICHIARATO", source=copy.deepcopy(MSG))
+        self.assertEqual(validate(a), [])
+        a["risks"][0]["source"] = copy.deepcopy(DOC_UNEXAMINED)
+        self.assertTrue(any("risks[0] (DICHIARATO)" in e for e in validate(a)))
 
     def test_blocked_and_partial_rules(self):
         a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"

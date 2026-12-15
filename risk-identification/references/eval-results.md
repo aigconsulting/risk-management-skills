@@ -26,5 +26,6 @@ Legenda della ri-validazione: *forma nuova* = l'output usa il modello precedente
 - Tema 5 (b918a6b): `event` null ammesso con `NON_VERIFICABILE` o `DA_CONFERMARE` quando la fonte è un documento non esaminato.
 - Tema 8 (74985ca): area dichiarata esaminata senza eventi `DICHIARATO` con nota obbligatoria; area con soli problemi `DICHIARATO`; area in conflitto `DA_CONFERMARE`; `perimeter_status`/`objective_status` con fonte, perimetro vago `DA_CONFERMARE` e domanda; criterio minimo per l'area.
 - Esiti unici (7ea474a: anche il caso 2), atto di approvazione (a7712f8), richieste rifiutate (2d2e97b), dati non dedotti (4ea6a23); casi 1, 8 e 10 riallineati.
+- Esiti, scelte e segnalazioni dell'organizzazione: perimetro, obiettivo, aree dichiarate esaminate e rischi segnalati dall'utente bastano `DICHIARATO` con riferimento al messaggio per `COMPLETO`; un rischio tratto da un documento citato e non esaminato o riferito da un terzo resta una lacuna. Ri-validazione invariata (9/10): nel caso 10 restano solo perimetro e obiettivo senza stato (forma precedente); caso 10 dei casi di prova riallineato.
 
 Limite: una sola prova cieca, un solo modello; gli output non sono stati rigenerati dopo le correzioni, quindi la ri-validazione misura i validatori, non il nuovo comportamento dell'agente.

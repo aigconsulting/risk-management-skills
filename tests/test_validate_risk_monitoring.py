@@ -20,7 +20,7 @@ def sample():
 
 
 def verify_all(node, doc=None):
-    """Porta a VERIFICATO (documento esaminato e datato) ogni voce DICHIARATO: COMPLETO non ammette dichiarazioni non esaminate."""
+    """Porta a VERIFICATO (documento esaminato e datato) ogni voce DICHIARATO: per i fatti COMPLETO non ammette dichiarazioni non esaminate (le scelte dell'organizzazione bastano DICHIARATO)."""
     doc = doc or DOC_B
     if isinstance(node, dict):
         if node.get("status") == "DICHIARATO" and isinstance(node.get("source"), dict):
@@ -252,7 +252,18 @@ class ValidateMonitoring(unittest.TestCase):
         a = complete(); a["risks"] = []
         self.bad(a, "rischi del registro assenti")
         a = complete(); a["reviews"][1].update(status="DICHIARATO", source=copy.deepcopy(MSG))
-        self.bad(a, "(DICHIARATO)")
+        self.bad(a, "reviews[1] (DICHIARATO)")   # l'esito di un riesame è un fatto
+        a = complete(); a["indicators"][0]["measurement"].update(status="DICHIARATO", source=copy.deepcopy(MSG))
+        self.bad(a, "measurement (DICHIARATO)")   # la misura di un indicatore è un fatto
+
+    def test_risks_declared_in_chat_are_complete(self):
+        # i rischi da monitorare forniti dall'utente sono una segnalazione dell'organizzazione: DICHIARATO con riferimento basta
+        a = complete()
+        for r in a["risks"]:
+            r.update(status="DICHIARATO", source=copy.deepcopy(MSG))
+        self.assertEqual(validate(a), [])
+        a["risks"][0]["source"] = dict(copy.deepcopy(MSG), reported_by="responsabile di stabilimento")
+        self.bad(a, "risks[0] (DICHIARATO)")
         a = complete(); a["deadlines"][1].update(due=None, status="MANCANTE", source=None)
         self.bad(a, "MANCANTE")
 

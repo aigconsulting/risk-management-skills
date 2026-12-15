@@ -101,7 +101,7 @@ def validate(doc):
             if not rc.text(r.get("note")):
                 errors.append(f"{tag}.event: null solo con una nota che dica che l'evento non è stato descritto (e una domanda)")
             tally.gap(f"{tag}.event (MANCANTE)")
-        st = _fact(tag, r, errors, tally, allowed=RISK_STATUSES)
+        st = _fact(tag, r, errors, tally, allowed=RISK_STATUSES, complete=rc.COMPLETE_OK_CHOICE)   # rischio fornito dall'utente
         if st and r.get("source") is None:
             errors.append(f"{tag}.source: il rischio cita la sua fonte (registro o dichiarazione)")
         if st in rc.SOLID:

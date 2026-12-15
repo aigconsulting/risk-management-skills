@@ -1,7 +1,8 @@
 """Regole condivise dai validatori delle schede di gestione del rischio (contesto, identificazione, trattamento, monitoraggio).
 
 Solo libreria standard. Controlla forma, tracciabilità e coerenza di stati, fonti ed esiti, non la bontà del contenuto.
-Regole comuni: esiti unici con precedenza scritta (check_outcome_rules); stati dal vocabolario skills-core 0.4.0; dati ignoti null (mai segnaposto né zero inventato, il rifiuto dei
+Regole comuni: esiti unici con precedenza scritta (check_outcome_rules; per COMPLETO i fatti VERIFICATO, le scelte o
+segnalazioni dell'organizzazione anche DICHIARATO con riferimento al messaggio: complete_ok); stati dal vocabolario skills-core 0.4.0; dati ignoti null (mai segnaposto né zero inventato, il rifiuto dei
 segnaposto vale solo per il valore intero del campo); VERIFICATO solo con documento esaminato e datato; DICHIARATO con
 riferimento; DECISIONE_APPROVATA con riferimento dell'approvazione; CONFLITTO_FONTI solo con almeno due fonti documentali
 distinte ed esaminate e dato null; nessuna conclusione di merito, garanzia, parere o dichiarazione di conformità nei campi.
@@ -19,10 +20,14 @@ BLOCKED = {"BLOCCATO_DA_DATI", "BLOCCATO_DA_FONTI"}
 SOLID = {"VERIFICATO", "DICHIARATO", "DECISIONE_APPROVATA"}
 NO_VALUE = {"MANCANTE", "NON_APPLICABILE", "CONFLITTO_FONTI"}   # stati che richiedono dato null
 UNRESOLVED = {"MANCANTE", "DA_CONFERMARE", "CONFLITTO_FONTI", "NON_VERIFICABILE"}
-# Esiti unici del catalogo: COMPLETO solo con dati essenziali VERIFICATO, DECISIONE_APPROVATA con riferimento o
-# NON_APPLICABILE dichiarato. Ogni altro stato di un dato essenziale (anche DICHIARATO, cioè una dichiarazione non
-# esaminata) è una lacuna aperta e porta a PARZIALE.
+# Esiti unici del catalogo. Fatti (evidenze di efficacia, misure, esiti dei riesami, costi ed effetti attesi, dati tratti da
+# documenti): COMPLETO solo con VERIFICATO, DECISIONE_APPROVATA con riferimento o NON_APPLICABILE dichiarato; DICHIARATO è
+# una dichiarazione non esaminata, quindi una lacuna aperta che porta a PARZIALE.
 COMPLETE_OK = {"VERIFICATO", "DECISIONE_APPROVATA", "NON_APPLICABILE"}
+# Scelte o segnalazioni dell'organizzazione, di cui l'utente è la fonte (voci del contesto, orizzonte, base dell'impatto,
+# criteri, perimetro e obiettivo, aree dichiarate esaminate, rischi segnalati o forniti): per COMPLETO basta anche DICHIARATO
+# con riferimento al messaggio dell'utente (complete_ok). I validatori passano questo insieme solo per quei campi.
+COMPLETE_OK_CHOICE = COMPLETE_OK | {"DICHIARATO"}
 MAX_QUESTIONS = 3
 SOURCE_KINDS = {"documento", "messaggio_utente"}
 VOC = ", ".join(sorted(STATUSES))
@@ -104,6 +109,18 @@ def walk_forbidden(node, path, errors, forbidden):
             walk_forbidden(v, f"{path}[{i}]", errors, forbidden)
 
 
+def complete_ok(status, src, ok=COMPLETE_OK):
+    """Lo stato di un dato essenziale consente COMPLETO? DICHIARATO vale solo se `ok` lo ammette (COMPLETE_OK_CHOICE) e la
+    fonte è un messaggio dell'utente con riferimento e senza reported_by: l'utente stesso è la fonte della scelta o della
+    segnalazione. Un DICHIARATO tratto da un documento o riferito da un terzo resta una lacuna."""
+    if status not in ok:
+        return False
+    if status == "DICHIARATO":
+        return (isinstance(src, dict) and src.get("kind") == "messaggio_utente" and text(src.get("ref"))
+                and not placeholder(src.get("ref")) and src.get("reported_by") is None)
+    return True
+
+
 class Tally:
     """Raccoglie, durante la validazione, ciò che serve alle regole sull'esito."""
 
@@ -111,7 +128,7 @@ class Tally:
         self.unexamined_doc = False   # documento citato e non esaminato (fonte inaccessibile o non fornita)
         self.unresolved = False       # MANCANTE, DA_CONFERMARE, CONFLITTO_FONTI, NON_VERIFICABILE
         self.source_flag = False      # CONFLITTO_FONTI o NON_VERIFICABILE
-        self.gaps = []                # dati essenziali con stato fuori da COMPLETE_OK: «percorso (STATO)»
+        self.gaps = []                # dati essenziali con stato che non consente COMPLETO (complete_ok): «percorso (STATO)»
         self.approval_unexamined = [] # DECISIONE_APPROVATA con atto citato e non esaminato (approval_examined false)
 
     def gap(self, label):
@@ -173,10 +190,11 @@ def check_text(obj, key, tag, errors, required=False, extra=None, quotes=False, 
                       "le avvertenze vanno in limits)")
 
 
-def check_fact(tag, obj, errors, tally, datum=(), allowed=None, extra=None, essential=True):
+def check_fact(tag, obj, errors, tally, datum=(), allowed=None, extra=None, essential=True, complete=COMPLETE_OK):
     """Controlli comuni a ogni voce con stato e fonte. `datum` = chiavi del dato: null solo con MANCANTE,
     NON_APPLICABILE o CONFLITTO_FONTI; con questi stati il dato è null. `essential`: lo stato conta per l'esito
-    (fuori da COMPLETE_OK è una lacuna che impedisce COMPLETO). Restituisce lo stato (o None)."""
+    (fuori da `complete` è una lacuna che impedisce COMPLETO). `complete`: COMPLETE_OK per i fatti, COMPLETE_OK_CHOICE per le
+    scelte o segnalazioni dell'organizzazione (DICHIARATO con riferimento al messaggio basta). Restituisce lo stato (o None)."""
     if not isinstance(obj, dict):
         errors.append(f"{tag}: oggetto richiesto")
         return None
@@ -222,14 +240,14 @@ def check_fact(tag, obj, errors, tally, datum=(), allowed=None, extra=None, esse
         tally.unresolved = True
     if st in ("CONFLITTO_FONTI", "NON_VERIFICABILE"):
         tally.source_flag = True
-    if essential and st not in COMPLETE_OK:
+    if essential and not complete_ok(st, src, complete):
         tally.gap(f"{tag} ({st})")
     check_text(obj, "note", tag, errors, extra=extra, quotes=True)
     return st
 
 
-def check_labeled_text(ctx, key, tag, errors, tally, allowed):
-    """Testo di contesto (obiettivo, perimetro) con `<key>_status` e `<key>_source` facoltativi.
+def check_labeled_text(ctx, key, tag, errors, tally, allowed, complete=COMPLETE_OK):
+    """Testo di contesto (obiettivo, perimetro) con `<key>_status` e `<key>_source` facoltativi. `complete` come in check_fact.
 
     Senza stato il testo vale come dichiarazione non tracciata e impedisce COMPLETO. Con stato: null solo con MANCANTE;
     DA_CONFERMARE riporta il testo dell'utente quando è vago o incerto («tutta l'azienda, non so dire altro»).
@@ -242,7 +260,8 @@ def check_labeled_text(ctx, key, tag, errors, tally, allowed):
             errors.append(f"{full}_source: senza {key}_status la fonte è null")
         tally.gap(f"{full} ({'MANCANTE' if v is None else 'senza stato'})")
         return None
-    st = check_fact(full, {"status": st, "source": src, "value": v}, errors, tally, datum=("value",), allowed=allowed)
+    st = check_fact(full, {"status": st, "source": src, "value": v}, errors, tally, datum=("value",), allowed=allowed,
+                    complete=complete)
     if st == "DA_CONFERMARE" and v is None:
         errors.append(f"{full}: DA_CONFERMARE riporta il testo dell'utente (vago o incerto); se non c'è, MANCANTE")
     return st
@@ -339,7 +358,7 @@ def check_outcome_rules(outcome, errors, tally, has_result, data_missing, blocke
     1. BLOCCATO_DA_DATI se nessun risultato e mancano dati dell'utente (precedenza: il documento mancante va nel motivo).
     2. BLOCCATO_DA_FONTI se nessun risultato e l'unico ostacolo sono le fonti (dato essenziale CONFLITTO_FONTI o
        NON_VERIFICABILE, documento citato e non esaminato o inaccessibile).
-    3. PARZIALE se almeno un risultato e almeno una lacuna (dati essenziali fuori da COMPLETE_OK, documenti non esaminati,
+    3. PARZIALE se almeno un risultato e almeno una lacuna (dati essenziali che non consentono COMPLETO, documenti non esaminati,
        lacune proprie della skill).
     4. COMPLETO se almeno un risultato e nessuna lacuna.
     """
@@ -369,7 +388,8 @@ def check_outcome_rules(outcome, errors, tally, has_result, data_missing, blocke
         if gaps:
             shown = "; ".join(gaps[:6]) + (f"; e altre {len(gaps) - 6}" if len(gaps) > 6 else "")
             errors.append("outcome COMPLETO incompatibile con lacune aperte (dati essenziali non VERIFICATO, DECISIONE_APPROVATA o "
-                          f"NON_APPLICABILE dichiarato, o lacune della skill): {shown}")
+                          "NON_APPLICABILE dichiarato, né DICHIARATO con riferimento al messaggio per le scelte o le segnalazioni "
+                          f"dell'organizzazione, o lacune della skill): {shown}")
 
 
 def check_risk_refs(obj, tag, errors, rids, required=True):

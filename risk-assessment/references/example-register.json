@@ -77,7 +77,7 @@
     ]
   },
   "outcome": "PARZIALE",
-  "outcome_reason": "R-002 solo dichiarato in chat e senza evidenza di efficacia del controllo (solo target); incertezza aperta su R-001",
+  "outcome_reason": "Controllo di R-002 solo dichiarato in chat, senza evidenza di efficacia (solo target); incertezza aperta su R-001",
   "limits": [
     "Dati sintetici di esempio, non riferiti a un'organizzazione reale",
     "La delibera che approva la scala è citata dall'utente e non esaminata (approval_examined false)",

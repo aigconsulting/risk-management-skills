@@ -30,7 +30,7 @@ def noted(doc):
 
 
 def verify_all(node, doc=None):
-    """Porta a VERIFICATO (documento esaminato e datato) ogni voce DICHIARATO: COMPLETO non ammette dichiarazioni non esaminate."""
+    """Porta a VERIFICATO (documento esaminato e datato) ogni voce DICHIARATO: per i fatti COMPLETO non ammette dichiarazioni non esaminate (le scelte dell'organizzazione bastano DICHIARATO)."""
     doc = doc or DOC_B
     if isinstance(node, dict):
         if node.get("status") == "DICHIARATO" and isinstance(node.get("source"), dict):
@@ -208,8 +208,24 @@ class ValidateIdentification(unittest.TestCase):
         self.bad(a, "documento citato e non esaminato")
         a = complete(); a["risks"] = []
         self.bad(a, "richiede almeno un risultato")
-        a = complete(); a["risks"][1].update(status="DICHIARATO", source=copy.deepcopy(MSG))
-        self.bad(a, "(DICHIARATO)")
+        a = complete(); a["risks"][1].update(status="DICHIARATO", source=copy.deepcopy(DOC_UNEXAMINED))
+        self.bad(a, "risks[1] (DICHIARATO)")   # rischio tratto da un documento citato e non esaminato: resta una lacuna
+
+    def test_choices_and_reported_risks_declared_in_chat_are_complete(self):
+        # perimetro, obiettivo, aree esaminate e rischi segnalati dall'utente in chat: DICHIARATO con riferimento basta
+        a = complete()
+        a["context"].update(perimeter_status="DICHIARATO", perimeter_source=copy.deepcopy(MSG),
+                            objective_status="DICHIARATO", objective_source=copy.deepcopy(MSG))
+        for x in a["areas"] + a["risks"]:
+            if x.get("status") == "VERIFICATO":
+                x.update(status="DICHIARATO", source=copy.deepcopy(MSG))
+        self.assertEqual(validate(a), [])
+        # un rischio riferito da un terzo non è una segnalazione dell'utente
+        b = copy.deepcopy(a); b["risks"][1]["source"]["reported_by"] = "agente assicurativo"
+        self.bad(b, "risks[1] (DICHIARATO)")
+        # un rischio tratto da un documento esaminato si registra VERIFICATO: DICHIARATO su un documento resta una lacuna
+        b = copy.deepcopy(a); b["risks"][1]["source"] = copy.deepcopy(DOC_A)
+        self.bad(b, "risks[1] (DICHIARATO)")
 
     def test_blocked_and_partial_rules(self):
         a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"

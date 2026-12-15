@@ -27,5 +27,6 @@ Legenda della ri-validazione: *forma nuova* = l'output usa il modello precedente
 - Tema 10 (086cfaf): `risk_ids` per trattamenti comuni (costi non sommati); `cost.quotes` per più offerte, distinte da `CONFLITTO_FONTI`; caso 4 con vero conflitto e nuovo caso 4b.
 - Tema 6 (a7712f8): `approval_examined` e limite in `limits`; tema 7 (4ea6a23): esempio con descrizioni «(dato sintetico)», «nessun costo» = 0 `DICHIARATO`, `reported_by` per fonti di terzi.
 - Esiti unici (7ea474a), richieste rifiutate (2d2e97b); ri-validazione (f97f186): costo ed effetto `NON_APPLICABILE` ereditano la fonte dell'opzione non applicabile.
+- Esiti, scelte e segnalazioni dell'organizzazione: i rischi da trattare forniti dall'utente bastano `DICHIARATO` con riferimento al messaggio per `COMPLETO`; costi ed effetti attesi restano fatti (`VERIFICATO`). Ri-validazione invariata (7/10): nel caso 10 le lacune sono ora solo costi ed effetti dichiarati in chat.
 
 Limite: una sola prova cieca, un solo modello; gli output non sono stati rigenerati dopo le correzioni, quindi la ri-validazione misura i validatori, non il nuovo comportamento dell'agente.

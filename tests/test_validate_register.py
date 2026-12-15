@@ -149,6 +149,14 @@ class Outcomes(Base):
         self.bad(b, "approval_examined")
         b = copy.deepcopy(a); b["outcome"] = "PARZIALE"; b["outcome_reason"] = "Prudenza"
         self.bad(b, "senza lacune aperte")
+        # il rischio da valutare fornito dall'utente in chat: DICHIARATO con riferimento basta per COMPLETO
+        b = copy.deepcopy(a); b["risks"][0].update(status="DICHIARATO", source=copy.deepcopy(MSG))
+        self.assertEqual(validate(b), [])
+        # l'evidenza di efficacia di un controllo è un fatto: un controllo DICHIARATO resta una lacuna
+        b = copy.deepcopy(a); b["risks"][0]["controls"][0].update(status="DICHIARATO", source=copy.deepcopy(MSG),
+                                                                    effectiveness_evidence=None)
+        b["risks"][0]["residual"] = None
+        self.bad(b, "controls[0] (DICHIARATO)")
 
     def test_only_unverifiable_risk_is_blocked_by_sources(self):
         a = null_ratings(sample()); a["risks"] = a["risks"][:1]
